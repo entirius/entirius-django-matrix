@@ -9,6 +9,8 @@ Extracted from views per rule: 'No _build_* / _serialize_* helpers in view files
 
 import json
 
+from django_matrix.enums import FeatureType
+
 
 def serialize_products(results: list[dict], language, currency, country, channel, include: set[str]) -> list[dict]:
     """Serialize a page of products. Batch-fetches attributes, url_keys, children, category paths to avoid N+1."""
@@ -241,6 +243,7 @@ def _dec(value) -> str | None:
     return str(value)
 
 
+JSON_TYPES = (FeatureType.JSON, FeatureType.JSON_T9N)
 BOOL_LABELS = {
     "True": {"en": "Yes", "pl": "Tak", "de": "Ja", "fr": "Oui"},
     "False": {"en": "No", "pl": "Nie", "de": "Nein", "fr": "Non"},
@@ -262,6 +265,7 @@ def _serialize_attribute(attr: dict, lang_iso: str) -> dict:
         "feature_type": attr["feature_type"],
         "value": value,
         "value_idx": value_idx,
+        "value_json": _resolve_attr_json(attr, lang_iso),
         "is_visible": attr.get("is_visible", True),
         "has_visual_asset": attr.get("has_visual_asset", False),
         "is_comparable": attr.get("is_comparable", False),
@@ -273,14 +277,22 @@ def _serialize_attribute(attr: dict, lang_iso: str) -> dict:
 
 
 def _resolve_attr_value(attr: dict, lang_iso: str) -> str | None:
+    if attr.get("feature_type") in JSON_TYPES:
+        return None  # no display text: the structured value is `value_json`
     if attr.get("attribute_value_text"):
         return attr["attribute_value_text"]
     if attr.get("attribute_value_t9n"):
         t9n = attr["attribute_value_t9n"]
         return t9n.get(lang_iso) or next(iter(t9n.values()), None) if isinstance(t9n, dict) else str(t9n)
-    if attr.get("attribute_value_json"):
-        return str(attr["attribute_value_json"])
     return None
+
+
+def _resolve_attr_json(attr: dict, lang_iso: str) -> dict | list | None:
+    """The value of a JSON attribute as stored; of a JSON_T9N attribute, the requested language's (null without one)."""
+    value = attr.get("attribute_value_json")
+    if attr.get("feature_type") == FeatureType.JSON_T9N:
+        return value.get(lang_iso) if isinstance(value, dict) else None
+    return value if attr.get("feature_type") == FeatureType.JSON else None
 
 
 def _prefetch_url_keys(skus: list[str], channel) -> dict[str, dict[str, str]]:

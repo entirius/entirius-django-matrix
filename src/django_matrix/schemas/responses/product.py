@@ -112,12 +112,20 @@ class AttributeResponse(BaseModel):
     feature_name: str = Field(description="Translated feature name", examples=["Color"])
     feature_type: str = Field(description="PIM FeatureType enum value", examples=["SELECT"])
     value: str | None = Field(
-        None, description="Translated display value. BOOL: 'Yes'/'Tak'. SELECT: translated name", examples=["Red"]
+        None,
+        description="Translated display value. BOOL: 'Yes'/'Tak'. SELECT: translated name. Null for JSON and JSON_T9N",
+        examples=["Red"],
     )
     value_idx: str | None = Field(
         None,
         description="Machine identifier for filtering. BOOL: 'true'/'false'. SELECT: PIM Attribute.idx. Null for text/decimal",
         examples=["red"],
+    )
+    value_json: dict | list | None = Field(
+        None,
+        description="Structured value of a JSON attribute; of a JSON_T9N attribute, the requested language's. "
+        "Null for every other type",
+        examples=[{"lumen": 40, "kelvin": 2700}],
     )
     is_visible: bool = Field(description="PIM flag: show in product attribute list")
     has_visual_asset: bool = Field(description="PIM flag: has swatch/icon in extension")

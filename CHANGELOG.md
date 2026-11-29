@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- v2 product attributes of the types JSON and JSON_T9N came as the Python repr of the stored object in `value`
+  (`"{'lumen': 40, 'kelvin': 2700}"`), a JSON_T9N one with every language at once, and a storefront printed it as the
+  attribute's text. `value` is now null for both types, and the new field `value_json` carries the object: as stored
+  for JSON, the requested language's for JSON_T9N (null without one). v1 is unchanged.
 - v2 products (`products/`, `search/`) list each category in the requested language: `categories[].name` and
   `url_key` came from the read model, which stores them once in the channel's default language, so a product asked
   for in another language linked its category by the default language's url_key while the entry's `path` was
