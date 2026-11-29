@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- A fill of one product (`fill_read_model_for_product_task`, the signal-driven sync of a changed SKU) cost about a
+  third of a whole-channel fill: each of its four product-class passes read back every read-model row of the channel
+  and ran six full garbage collections, all under the channel's fill lock, so a flush of a few hundred SKUs held the
+  lock, and up to every worker process waiting on it, for a quarter of an hour. It now reads back only the product's
+  own row and its configurable parents' rows and runs no collection; a whole-channel fill is unchanged. Measured on a
+  300-row channel: 4.5 s per product before, 0.16 s after.
 - v1 products with full data follow the verified-customer price rule: `products/?fetch_full_data=true` returns
   `price: null` for a price flagged `is_only_for_verified_user` unless the caller is a verified customer, the same
   as `final_price` and `price_range` on the regular listing.
