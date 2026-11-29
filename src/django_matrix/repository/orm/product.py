@@ -2,8 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import gc
-
 from django_pim.models import FeatureInFeatureSet, FeatureSet, FeatureTypeEnum, ProductAttribute
 from django_pim.models import Product as PIMProduct
 from process_logger import ProcessLoggerMixin
@@ -307,7 +305,6 @@ class Product(ProcessLoggerMixin):
                 create.append(attr)
 
         del attributes
-        gc.collect()
 
         if len(create) > 0:
             self.logger.set_db_operation("BULK_SAVE", self.app_name, "Attribute")

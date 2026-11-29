@@ -78,6 +78,28 @@ def import_reviews_for_product(sku):
         return None, None
 
 
+def collect_garbage(product_id: str | None) -> None:
+    """A channel fill frees its caches between phases; a fill of one product holds too little to pay for it."""
+    if not product_id:
+        gc.collect()
+
+
+def representation_cache(
+    channel: Channel, product_id: str | None, configurable_links_cache: dict[str, list[ConfigurableLink]]
+) -> dict[str, ProductRepresentation]:
+    """Read-model rows the fill reads back: the whole channel, or for one product its own row and its parents'."""
+    prs = ProductRepresentation.objects.filter(channel=channel)
+    if product_id:
+        parent_skus = {
+            cl.product_configurable.real_product.sku for cls in configurable_links_cache.values() for cl in cls
+        }
+        prs = prs.filter(sku__in={product_id, *parent_skus})
+    cache = {}
+    for pr in prs:
+        cache.setdefault(pr.sku, pr)
+    return cache
+
+
 def fill_read_model_products_and_attributes(channel: Channel, product_class: int, product_id: str = None):
     process_logger = ProcessLogger("FILL_READ_MODEL_PRODUCTS_AND_ATTRIBUTES")
     process_logger.add_log_param("channel_idx", channel.idx)
@@ -139,13 +161,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
 
     # Product Representation cache
     timestamp_print("Cache Product Representation")
-    product_representation_cache = {}
-    prs = ProductRepresentation.objects.filter(channel=channel)
-    for pr in prs:
-        sku = pr.sku
-        if sku not in product_representation_cache:
-            product_representation_cache[sku] = pr
-    del prs
+    product_representation_cache = representation_cache(channel, product_id, configurable_links_cache)
 
     # Product Reviews cache
     timestamp_print("Cache Product Reviews")
@@ -199,7 +215,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
     product_repository.set_logger(process_logger)
     product_repository.set_updated_at(updated_at)
 
-    gc.collect()
+    collect_garbage(product_id)
 
     product_representation_to_save = {}
     product_t9n_to_save = {}
@@ -532,7 +548,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
     del product_representation_cache
     del product_attibutes_cache
     del pim_products
-    gc.collect()
+    collect_garbage(product_id)
 
     process_logger.delete_few_log_param(["sku", "is_enabled", "lang", "feature_idx", "feature_name"])
 
@@ -549,7 +565,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
         process_logger.exception(e)
 
     del product_representation_to_save
-    gc.collect()
+    collect_garbage(product_id)
 
     for products_t9n in product_t9n_to_save.values():
         for sku, pt in products_t9n.items():
@@ -575,7 +591,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
         process_logger.exception(e)
 
     del product_t9n_to_save
-    gc.collect()
+    collect_garbage(product_id)
 
     for sku, attributes in attribute_to_save.items():
         pt: ProductT9N
@@ -602,7 +618,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
         process_logger.exception(e)
 
     del attribute_to_save
-    gc.collect()
+    collect_garbage(product_id)
 
     timestamp_print("Removing old attributes")
     process_logger.clear_db_operation()
