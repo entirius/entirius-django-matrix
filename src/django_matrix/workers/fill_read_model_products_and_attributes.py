@@ -100,6 +100,19 @@ def representation_cache(
     return cache
 
 
+def categories_by_sku(pim_products) -> dict[str, list[ProductInCategory]]:
+    """The PIM category assignments of each product, in the order they were made (``categories_data`` keeps it)."""
+    by_sku: dict[str, list[ProductInCategory]] = {}
+    pics = (
+        ProductInCategory.objects.filter(product__in=pim_products)
+        .select_related("product__real_product", "category")
+        .order_by("id")
+    )
+    for pic in pics:
+        by_sku.setdefault(pic.product.real_product.sku, []).append(pic)
+    return by_sku
+
+
 def fill_read_model_products_and_attributes(channel: Channel, product_class: int, product_id: str = None):
     process_logger = ProcessLogger("FILL_READ_MODEL_PRODUCTS_AND_ATTRIBUTES")
     process_logger.add_log_param("channel_idx", channel.idx)
@@ -181,16 +194,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
 
     # Categories cache
     timestamp_print("Cache Product Categories")
-    product_categories_cache = {}
-    pics = ProductInCategory.objects.filter(product__in=pim_products).select_related(
-        "product__real_product", "category"
-    )
-    for pic in pics:
-        sku = pic.product.real_product.sku
-        if sku not in product_categories_cache:
-            product_categories_cache[sku] = []
-        product_categories_cache[sku].append(pic)
-    del pics
+    product_categories_cache = categories_by_sku(pim_products)
 
     # Product links cache
     timestamp_print("Cache Product Links")
