@@ -30,20 +30,28 @@ def serialize_products(results: list[dict], language, currency, country, channel
     # Batch-fetch configurable children SKUs (one query, not one per product)
     children_cache = _prefetch_configurable_children(skus, channel) if include & {"related", "full"} else {}
 
-    # Batch-fetch category breadcrumb paths (one query for all categories)
-    cat_path_cache: dict[str, list[dict]] = {}
-    if "full" in include:
-        all_cat_idxs = set()
-        for r in results:
-            for cat in _parse_json(r.get("categories_data")) or []:
-                if cat.get("idx"):
-                    all_cat_idxs.add(cat["idx"])
-        if all_cat_idxs:
-            cat_path_cache = _prefetch_category_paths(all_cat_idxs, channel, lang_iso)
+    # The read model stores each category in the channel's default language: names and url_keys of the requested
+    # language and the breadcrumb paths come from PIM (one query each for all categories of the page)
+    all_cat_idxs = {
+        cat["idx"] for r in results for cat in _parse_json(r.get("categories_data")) or [] if cat.get("idx")
+    }
+    cat_labels = _prefetch_category_labels(all_cat_idxs, channel, lang_iso) if all_cat_idxs else {}
+    cat_path_cache = (
+        _prefetch_category_paths(all_cat_idxs, channel, lang_iso) if all_cat_idxs and "full" in include else {}
+    )
 
     return [
         _serialize_product(
-            r, lang_iso, currency_code, channel, include, attrs_cache, url_keys_cache, children_cache, cat_path_cache
+            r,
+            lang_iso,
+            currency_code,
+            channel,
+            include,
+            attrs_cache,
+            url_keys_cache,
+            children_cache,
+            cat_path_cache,
+            cat_labels,
         )
         for r in results
     ]
@@ -104,6 +112,7 @@ def _serialize_product(
     url_keys_cache: dict,
     children_cache: dict,
     cat_path_cache: dict,
+    cat_labels: dict,
 ) -> dict:
     """Serialize raw SQL result to v2 response shape."""
     sku = raw.get("sku", "")
@@ -127,7 +136,9 @@ def _serialize_product(
         "review_rating": str(raw["average_rating"]) if raw.get("average_rating") else None,
         "review_count": raw.get("number_of_reviews"),
         "price": _build_price(raw, currency_code),
-        "categories": _parse_json(raw.get("categories_data")) or [],
+        "categories": [
+            cat | cat_labels.get(cat.get("idx"), {}) for cat in _parse_json(raw.get("categories_data")) or []
+        ],
     }
 
     sku_attrs = attrs_cache.get(sku, {})
@@ -301,6 +312,22 @@ def _prefetch_configurable_children(skus: list[str], channel) -> dict[str, list[
     for parent_sku, child_sku in children:
         result.setdefault(parent_sku, []).append(child_sku)
     return result
+
+
+def _prefetch_category_labels(cat_idxs: set[str], channel, lang_iso: str) -> dict[str, dict[str, str]]:
+    """{idx: {name, url_key}} of the channel's categories in `lang_iso`; a value missing in that language is left out,
+    so the stored one (the channel's default language) stays."""
+    try:
+        from django_pim.models import ProductCategory
+    except ImportError:
+        return {}
+
+    categories = ProductCategory.objects.filter(shop__idx=channel.idx, idx__in=cat_idxs)
+    labels: dict[str, dict[str, str]] = {}
+    for idx, names, url_keys in categories.values_list("idx", "name_t9n", "url_key_t9n"):
+        found = {"name": (names or {}).get(lang_iso), "url_key": (url_keys or {}).get(lang_iso)}
+        labels[idx] = {key: value for key, value in found.items() if value}
+    return labels
 
 
 def _prefetch_category_paths(cat_idxs: set[str], channel, lang_iso: str) -> dict[str, list[dict]]:

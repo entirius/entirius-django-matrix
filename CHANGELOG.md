@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- v2 products (`products/`, `search/`) list each category in the requested language: `categories[].name` and
+  `url_key` came from the read model, which stores them once in the channel's default language, so a product asked
+  for in another language linked its category by the default language's url_key while the entry's `path` was
+  translated. They are now read from PIM per request (one query per page); a language without a name or url_key
+  keeps the stored value.
 - A fill of one product (`fill_read_model_for_product_task`, the signal-driven sync of a changed SKU) cost about a
   third of a whole-channel fill: each of its four product-class passes read back every read-model row of the channel
   and ran six full garbage collections, all under the channel's fill lock, so a flush of a few hundred SKUs held the
