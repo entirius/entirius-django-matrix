@@ -10,6 +10,13 @@ from functools import reduce
 from django.db.models import Q
 
 
+def category_label(cat, lang_iso: str) -> dict[str, str]:
+    """`name` and `url_key` of a PIM category in `lang_iso`: the one rule of every category the API returns (this
+    service, a product's categories and their paths, search). The name falls back as `name_lang` does, the url_key to
+    the idx."""
+    return {"name": cat.name_lang(lang_iso), "url_key": cat.url_key_t9n.get(lang_iso) or cat.idx}
+
+
 def get_category_tree(
     channel, language, depth: int | None = None, parent_url_keys: list[str] | None = None
 ) -> list[dict]:
@@ -91,8 +98,7 @@ def _single_category_dict(channel, cat, lang_iso: str) -> dict:
 
     return {
         "idx": cat.idx,
-        "name": cat.name_lang(lang_iso),
-        "url_key": cat.url_key_t9n.get(lang_iso, cat.idx),
+        **category_label(cat, lang_iso),
         "url_keys": {k: v for k, v in cat.url_key_t9n.items() if v},
         "description": cat.description_lang(lang_iso),
         "image_url": cat.image_url or None,
@@ -180,8 +186,7 @@ def _subtree_roots(categories, by_parent: dict, lang_iso: str, parent_url_keys: 
 def _category_to_dict(cat, lang_iso: str, include_children: bool = False) -> dict:
     result = {
         "idx": cat.idx,
-        "name": cat.name_lang(lang_iso),
-        "url_key": cat.url_key_t9n.get(lang_iso, cat.idx),
+        **category_label(cat, lang_iso),
         "url_keys": {k: v for k, v in cat.url_key_t9n.items() if v},
         "description": cat.description_lang(lang_iso) if hasattr(cat, "description_lang") else None,
         "image_url": cat.image_url or None,
