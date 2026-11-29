@@ -2,17 +2,29 @@
 
 ## [Unreleased]
 
+### Added
+
+- v2 product attributes and `seo_attributes` carry `value_json`, the value of a JSON or JSON_T9N attribute as JSON
+  (any JSON value: object, array, string, number, boolean): as stored for JSON; for JSON_T9N the requested language's,
+  else the channel's default language's, else `T9N_DEFAULT_LANG`'s, else any language's, as PIM reads it. Null for
+  every other type.
+
+### Changed
+
+- `value` of JSON / JSON_T9N attributes is now null: read `value_json`. It held the Python repr of the stored object
+  (`"{'lumen': 40, 'kelvin': 2700}"`), a JSON_T9N one with every language at once, and a storefront printed it as the
+  attribute's text. v1 is unchanged.
+
 ### Fixed
 
-- v2 product attributes of the types JSON and JSON_T9N came as the Python repr of the stored object in `value`
-  (`"{'lumen': 40, 'kelvin': 2700}"`), a JSON_T9N one with every language at once, and a storefront printed it as the
-  attribute's text. `value` is now null for both types, and the new field `value_json` carries the object: as stored
-  for JSON, the requested language's for JSON_T9N (null without one). v1 is unchanged.
 - v2 products (`products/`, `search/`) list each category in the requested language: `categories[].name` and
   `url_key` came from the read model, which stores them once in the channel's default language, so a product asked
   for in another language linked its category by the default language's url_key while the entry's `path` was
-  translated. They are now read from PIM per request (one query per page); a language without a name or url_key
-  keeps the stored value.
+  translated. The entry, each element of its `path`, the categories endpoint and the categories of `search/` now share
+  one rule (`category_service.category_label`): the name falls back as `ProductCategory.name_lang` does, the url_key to
+  the idx (the categories endpoint now gives the idx for an empty url_key too, as for a missing one). The categories of
+  a page come from one PIM query, with or without `include=full`; with it, the path no longer loads the shop's default
+  language once per category.
 - A fill of one product (`fill_read_model_for_product_task`, the signal-driven sync of a changed SKU) cost about a
   third of a whole-channel fill: each of its four product-class passes read back every read-model row of the channel
   and ran six full garbage collections, all under the channel's fill lock, so a flush of a few hundred SKUs held the

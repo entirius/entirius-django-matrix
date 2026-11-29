@@ -4,6 +4,8 @@
 
 """Product response schemas for v2 API. Per Decision #34: every price field MUST document relationships."""
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -121,10 +123,11 @@ class AttributeResponse(BaseModel):
         description="Machine identifier for filtering. BOOL: 'true'/'false'. SELECT: PIM Attribute.idx. Null for text/decimal",
         examples=["red"],
     )
-    value_json: dict | list | None = Field(
+    value_json: Any = Field(
         None,
-        description="Structured value of a JSON attribute; of a JSON_T9N attribute, the requested language's. "
-        "Null for every other type",
+        description="Any JSON value (object, array, string, number, boolean). JSON: the stored value; JSON_T9N: the "
+        "requested language's, else the channel's default language's, else the platform default language's, else any "
+        "language's. Null for every other type",
         examples=[{"lumen": 40, "kelvin": 2700}],
     )
     is_visible: bool = Field(description="PIM flag: show in product attribute list")

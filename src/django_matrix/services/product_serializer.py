@@ -8,8 +8,12 @@ Extracted from views per rule: 'No _build_* / _serialize_* helpers in view files
 """
 
 import json
+from typing import Any
+
+from django.conf import settings
 
 from django_matrix.enums import FeatureType
+from django_matrix.services.category_service import category_label
 
 
 def serialize_products(results: list[dict], language, currency, country, channel, include: set[str]) -> list[dict]:
@@ -32,14 +36,15 @@ def serialize_products(results: list[dict], language, currency, country, channel
     # Batch-fetch configurable children SKUs (one query, not one per product)
     children_cache = _prefetch_configurable_children(skus, channel) if include & {"related", "full"} else {}
 
-    # The read model stores each category in the channel's default language: names and url_keys of the requested
-    # language and the breadcrumb paths come from PIM (one query each for all categories of the page)
+    # The read model stores each category in the channel's default language: the names and url_keys of the requested
+    # language and, with include=full, the breadcrumb paths come from PIM (one query for all categories of the page)
     all_cat_idxs = {
         cat["idx"] for r in results for cat in _parse_json(r.get("categories_data")) or [] if cat.get("idx")
     }
-    cat_labels = _prefetch_category_labels(all_cat_idxs, channel, lang_iso) if all_cat_idxs else {}
-    cat_path_cache = (
-        _prefetch_category_paths(all_cat_idxs, channel, lang_iso) if all_cat_idxs and "full" in include else {}
+    cat_labels, cat_path_cache = (
+        _prefetch_categories(all_cat_idxs, channel, lang_iso, with_paths="full" in include)
+        if all_cat_idxs
+        else ({}, {})
     )
 
     return [
@@ -144,12 +149,15 @@ def _serialize_product(
     }
 
     sku_attrs = attrs_cache.get(sku, {})
+    json_langs = _json_languages(lang_iso, channel)
 
     if "visual_assets" in include or "full" in include:
-        product["visual_assets"] = [_serialize_attribute(a, lang_iso) for a in sku_attrs.get("visual_assets", [])]
+        product["visual_assets"] = [
+            _serialize_attribute(a, lang_iso, json_langs) for a in sku_attrs.get("visual_assets", [])
+        ]
 
     if "attributes" in include or "full" in include:
-        product["attributes"] = [_serialize_attribute(a, lang_iso) for a in sku_attrs.get("attributes", [])]
+        product["attributes"] = [_serialize_attribute(a, lang_iso, json_langs) for a in sku_attrs.get("attributes", [])]
 
     if "seo" in include or "full" in include:
         # Decision #20: url_keys dict {lang: url_key} for hreflang SEO
@@ -157,7 +165,11 @@ def _serialize_product(
         product["meta_title"] = raw.get("meta_title")
         product["meta_description"] = raw.get("meta_description")
         product["seo_attributes"] = [
-            {"feature_idx": a["feature_idx"], "value": _resolve_attr_value(a, lang_iso)}
+            {
+                "feature_idx": a["feature_idx"],
+                "value": _resolve_attr_value(a, lang_iso),
+                "value_json": _resolve_attr_json(a, json_langs),
+            }
             for a in sku_attrs.get("seo", [])
         ]
 
@@ -250,7 +262,7 @@ BOOL_LABELS = {
 }
 
 
-def _serialize_attribute(attr: dict, lang_iso: str) -> dict:
+def _serialize_attribute(attr: dict, lang_iso: str, json_langs: tuple[str, ...]) -> dict:
     value = _resolve_attr_value(attr, lang_iso)
     value_idx = attr.get("attribute_idx")
 
@@ -265,7 +277,7 @@ def _serialize_attribute(attr: dict, lang_iso: str) -> dict:
         "feature_type": attr["feature_type"],
         "value": value,
         "value_idx": value_idx,
-        "value_json": _resolve_attr_json(attr, lang_iso),
+        "value_json": _resolve_attr_json(attr, json_langs),
         "is_visible": attr.get("is_visible", True),
         "has_visual_asset": attr.get("has_visual_asset", False),
         "is_comparable": attr.get("is_comparable", False),
@@ -287,12 +299,23 @@ def _resolve_attr_value(attr: dict, lang_iso: str) -> str | None:
     return None
 
 
-def _resolve_attr_json(attr: dict, lang_iso: str) -> dict | list | None:
-    """The value of a JSON attribute as stored; of a JSON_T9N attribute, the requested language's (null without one)."""
+def _json_languages(lang_iso: str, channel) -> tuple[str, ...]:
+    """The languages a JSON_T9N value is read in, in order, as PIM's `ProductAttribute` does: the requested one, the
+    channel's default, `T9N_DEFAULT_LANG` (then any language the value has, `_resolve_attr_json`)."""
+    default = channel.default_language.iso2 if channel.default_language else None
+    langs = (lang_iso, default, getattr(settings, "T9N_DEFAULT_LANG", None))
+    return tuple(dict.fromkeys(lang for lang in langs if lang))
+
+
+def _resolve_attr_json(attr: dict, json_langs: tuple[str, ...]) -> Any:
+    """The value of a JSON attribute as stored (any JSON value); of a JSON_T9N attribute, the first non-null value of
+    `json_langs`, then of any language it has. Null for every other type."""
     value = attr.get("attribute_value_json")
-    if attr.get("feature_type") == FeatureType.JSON_T9N:
-        return value.get(lang_iso) if isinstance(value, dict) else None
-    return value if attr.get("feature_type") == FeatureType.JSON else None
+    if attr.get("feature_type") == FeatureType.JSON:
+        return value
+    if attr.get("feature_type") != FeatureType.JSON_T9N or not isinstance(value, dict):
+        return None
+    return next((value[lang] for lang in (*json_langs, *value) if value.get(lang) is not None), None)
 
 
 def _prefetch_url_keys(skus: list[str], channel) -> dict[str, dict[str, str]]:
@@ -326,51 +349,35 @@ def _prefetch_configurable_children(skus: list[str], channel) -> dict[str, list[
     return result
 
 
-def _prefetch_category_labels(cat_idxs: set[str], channel, lang_iso: str) -> dict[str, dict[str, str]]:
-    """{idx: {name, url_key}} of the channel's categories in `lang_iso`; a value missing in that language is left out,
-    so the stored one (the channel's default language) stays."""
+def _prefetch_categories(cat_idxs: set[str], channel, lang_iso: str, with_paths: bool) -> tuple[dict, dict]:
+    """Labels `{idx: {name, url_key}}` of the page's categories in `lang_iso` and, `with_paths`, their breadcrumb paths
+    `{idx: [{name, url_key}]}`, from one query: the page's categories, or every category of the channel when the parent
+    chains are needed. Entry and path element share `category_service.category_label`."""
     try:
         from django_pim.models import ProductCategory
     except ImportError:
-        return {}
+        return {}, {}
 
-    categories = ProductCategory.objects.filter(shop__idx=channel.idx, idx__in=cat_idxs)
-    labels: dict[str, dict[str, str]] = {}
-    for idx, names, url_keys in categories.values_list("idx", "name_t9n", "url_key_t9n"):
-        found = {"name": (names or {}).get(lang_iso), "url_key": (url_keys or {}).get(lang_iso)}
-        labels[idx] = {key: value for key, value in found.items() if value}
-    return labels
+    query = ProductCategory.objects.filter(shop__idx=channel.idx).select_related("shop__default_language")
+    categories = list(query if with_paths else query.filter(idx__in=cat_idxs))
+    by_idx = {cat.idx: cat for cat in categories}
+    labels = {idx: category_label(by_idx[idx], lang_iso) for idx in cat_idxs if idx in by_idx}
+    paths = _category_paths(categories, cat_idxs, lang_iso) if with_paths else {}
+    return labels, paths
 
 
-def _prefetch_category_paths(cat_idxs: set[str], channel, lang_iso: str) -> dict[str, list[dict]]:
-    """Batch-fetch category breadcrumb paths. Loads all channel categories once, resolves parent chains in Python."""
-    try:
-        from django_pim.models import ProductCategory
-    except ImportError:
-        return {}
-
-    all_cats = list(ProductCategory.objects.filter(shop__idx=channel.idx))
-    cat_by_idx = {c.idx: c for c in all_cats}
-    cat_by_pk = {c.pk: c for c in all_cats}
-
+def _category_paths(categories: list, cat_idxs: set[str], lang_iso: str) -> dict[str, list[dict]]:
+    """Breadcrumb path from below the root down to each category, resolved in Python from the channel's categories."""
+    by_idx = {cat.idx: cat for cat in categories}
+    by_pk = {cat.pk: cat for cat in categories}
     result: dict[str, list[dict]] = {}
-    for cat_idx in cat_idxs:
-        cat = cat_by_idx.get(cat_idx)
-        if not cat:
-            continue
-        path = []
-        current = cat
+    for cat_idx in cat_idxs & by_idx.keys():
+        path, current = [], by_idx[cat_idx]
         while current:
             if current.parent_category_id is not None:
-                path.append(
-                    {
-                        "name": current.name_lang(lang_iso) if hasattr(current, "name_lang") else current.idx,
-                        "url_key": current.url_key_t9n.get(lang_iso, current.idx),
-                    }
-                )
-            current = cat_by_pk.get(current.parent_category_id)
-        path.reverse()
-        result[cat_idx] = path
+                path.append(category_label(current, lang_iso))
+            current = by_pk.get(current.parent_category_id)
+        result[cat_idx] = path[::-1]
     return result
 
 

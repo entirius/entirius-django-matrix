@@ -5,6 +5,7 @@
 """Search service — unified search (Phase 1: products + categories)."""
 
 from django_matrix.models import Channel
+from django_matrix.services.category_service import category_label
 from django_matrix.services.meta import build_meta
 from django_matrix.services.product_serializer import serialize_products
 from django_matrix.services.product_service import count_products, list_products
@@ -136,8 +137,7 @@ def _search_categories(channel: Channel, language, query: str, limit: int) -> li
     return [
         {
             "idx": cat.idx,
-            "name": cat.name_lang(lang_iso),
-            "url_key": cat.url_key_t9n.get(lang_iso, cat.idx),
+            **category_label(cat, lang_iso),
             "image_url": cat.image_url or None,
             "products_count": 0,
         }
