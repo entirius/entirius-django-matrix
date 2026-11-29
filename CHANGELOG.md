@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Fuzzy search (`MATRIX_FUZZY_SEARCH`) no longer answers 500 on a database without `pg_trgm`: migration `0049` creates
+  the extension (`CREATE EXTENSION IF NOT EXISTS pg_trgm`). It used to come only from another module's migration
+  (django-lookup), so a service without that module had search fail with `word_similarity(...) does not exist`.
+
+### Upgrade
+
+- `manage.py migrate`. The database role needs the right to create the extension (pg_trgm is a trusted extension
+  from PostgreSQL 13: the database owner may); a database that has it already is left as it is.
+
 ## [5.1.1] - 2026-11-29
 
 ### Fixed
