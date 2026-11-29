@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.1.1] - 2026-11-29
+
+### Fixed
+
+- A product's categories keep the order they were assigned in PIM: the read-model fill read the assignments without
+  an order, so `categories` of v1 and v2 (and the first category, which storefronts take for the breadcrumb) could
+  come in another order after a fill, for example after the per-product fill of 5.1.0. Run `fill-read-model` once to
+  rewrite the rows already stored.
+
 ## [5.1.0] - 2026-11-29
 
 ### Added
