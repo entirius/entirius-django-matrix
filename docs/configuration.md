@@ -102,7 +102,7 @@ To use the `suggest_m2` endpoint with Magento2 as the search backend, set `MAGEN
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR` | `float` | `0.3` | Maximum fraction of rows that can be deleted in a single bulk cleanup pass. If a fill-read-model run would delete more than this fraction of existing rows, the operation stops and logs error 4032 (Attribute), 4033 (ProductT9N) or 4034 (ProductRepresentation). Prevents accidental data wipeout from bad imports. Raise only with explicit intent. Applies to channel runs only: a single-product refresh always removes that product's stale Attribute and ProductT9N rows. |
+| `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR` | `float` | `0.3` | Maximum fraction of rows that can be deleted in a single bulk cleanup pass. If a fill-read-model run would delete more than this fraction of existing rows, the operation stops and logs error 4032 (Attribute), 4033 (ProductT9N) or 4034 (ProductRepresentation). Prevents accidental data wipeout from bad imports. Raise only with explicit intent. Applies to channel runs only: a single-product refresh removes the stale Attribute and ProductT9N rows of that product. A product whose build failed (4007) keeps its rows in every run. |
 
 ## URL Configuration
 

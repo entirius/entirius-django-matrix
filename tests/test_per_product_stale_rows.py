@@ -8,11 +8,13 @@ The safety factor guards channel runs only: a product with a few attributes has 
 anything, so a per-product run deleted nothing and the old value stayed next to the new one.
 """
 
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.utils import timezone
 
-from django_matrix.models import Attribute, ProductT9N
+from django_matrix.models import Attribute, ProductRepresentation, ProductT9N
 from django_matrix.repository.orm.product import Product as ProductRepository
 from django_matrix.workers import fill_read_model_products_and_attributes as worker
 
@@ -159,3 +161,53 @@ def test_product_run_deletes_nothing_when_the_attribute_save_failed(pim):
         fill(ch)
 
     assert stored("colour") == ["red"]
+
+
+@pytest.mark.parametrize("product_id", [SKU, None], ids=["product_run", "channel_run"])
+def test_a_product_whose_build_failed_keeps_its_rows(pim, product_id):
+    ch, attributes = pim
+    fill(ch)
+    build_attribute = ProductRepository.build_attribute
+
+    def fail_on_size(self, product, pa, *args):
+        if pa.feature.idx == "size":
+            raise ValueError("cannot build")
+        return build_attribute(self, product, pa, *args)
+
+    with patch.object(ProductRepository, "build_attribute", fail_on_size):
+        fill(ch, product_id)
+
+    assert (stored("colour"), stored("size"), stored("weight")) == (["red"], ["M"], ["1kg"])
+    assert ProductT9N.objects.filter(product_representation__sku=SKU).exists()
+
+
+def test_product_run_keeps_rows_a_channel_run_restamped_meanwhile(pim):
+    ch, _attributes = pim
+    fill(ch)
+    save = ProductRepository.attribute_bulk_save
+
+    def save_then_restamp(self, to_save):
+        save(self, to_save)
+        earlier = timezone.now() - timedelta(minutes=1)
+        Attribute.objects.filter(product__sku=SKU).update(updated_at=earlier)
+        ProductT9N.objects.filter(product_representation__sku=SKU).update(updated_at=earlier)
+        ProductRepresentation.objects.filter(sku=SKU).update(updated_at=earlier)
+
+    with patch.object(ProductRepository, "attribute_bulk_save", save_then_restamp):
+        fill(ch)
+
+    assert (stored("colour"), stored("size"), stored("weight")) == (["red"], ["M"], ["1kg"])
+    assert ProductT9N.objects.filter(product_representation__sku=SKU).exists()
+
+
+def test_product_run_keeps_t9n_rows_when_the_t9n_save_failed(pim):
+    ch, attributes = pim
+    fill(ch)
+    attributes["name"].value_txt_t9n = {"en": "renamed"}
+    attributes["name"].save()
+
+    with patch.object(ProductRepository, "product_t9n_bulk_save", side_effect=RuntimeError("boom")):
+        fill(ch)
+
+    names = ProductT9N.objects.filter(product_representation__sku=SKU).values_list("name", flat=True)
+    assert list(names) == ["name 1"]
