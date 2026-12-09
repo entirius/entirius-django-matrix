@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from django.conf import settings
+from django_pim.settings import SYSTEM_FEATURE_CANONICAL_URL_IDX, SYSTEM_FEATURE_OG_IMAGE_IDX
 
 from django_matrix.enums import FeatureType
 from django_matrix.services.category_service import category_label
@@ -172,10 +173,9 @@ def _serialize_product(
             }
             for a in sku_attrs.get("seo", [])
         ]
-        seo_values = {a["feature_idx"]: a["value"] for a in product["seo_attributes"]}
-        canonical_row = next((a for a in sku_attrs.get("seo", []) if a["feature_idx"] == "canonical_url"), None)
-        product["canonical_url"] = _own_language_value(canonical_row, lang_iso) if canonical_row else None
-        product["og_image_url"] = seo_values.get("og_image") or None
+        seo_rows = {a["feature_idx"]: a for a in sku_attrs.get("seo", [])}
+        product["canonical_url"] = _own_language_value(seo_rows.get(SYSTEM_FEATURE_CANONICAL_URL_IDX), lang_iso)
+        product["og_image_url"] = _own_language_value(seo_rows.get(SYSTEM_FEATURE_OG_IMAGE_IDX), lang_iso)
 
     # Decision #35: extend categories with path (breadcrumbs) when full
     if "full" in include and product["categories"]:
@@ -303,7 +303,10 @@ def _resolve_attr_value(attr: dict, lang_iso: str) -> str | None:
     return None
 
 
-def _own_language_value(attr: dict, lang_iso: str) -> str | None:
+def _own_language_value(attr: dict | None, lang_iso: str) -> str | None:
+    """The value in the request language only, no fallback to another one; `None` when empty."""
+    if attr is None:
+        return None
     t9n = attr.get("attribute_value_t9n")
     value = t9n.get(lang_iso) if isinstance(t9n, dict) else attr.get("attribute_value_text")
     return value or None

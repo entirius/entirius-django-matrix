@@ -4,6 +4,8 @@
 
 """v2 SEO fields: category list rows carry noindex/canonical_url, product seo/full carry canonical_url/og_image_url."""
 
+from unittest.mock import MagicMock
+
 import pytest
 
 CATEGORIES = "/api/matrix/v2/test-v2/categories/"
@@ -39,7 +41,8 @@ def seo_categories(channel_full):
 
     root = _cat("root", None, 0)
     _cat("hidden", root, 1, noindex=True, canonical_url_t9n={"en": "https://shop.test/other"})
-    _cat("plain", root, 1)
+    plain = _cat("plain", root, 1, canonical_url_t9n={"en": ""})
+    _cat("nested", plain, 2, noindex=True, canonical_url_t9n={"en": "https://shop.test/nested"})
 
 
 def _row(rows, url_key):
@@ -56,6 +59,15 @@ class TestCategoryRowSeo:
         row = _row(api.get(f"{CATEGORIES}?language=en").json(), "plain")
         assert row["noindex"] is False
         assert row["canonical_url"] is None
+
+    def test_nested_tree_row(self, api, seo_categories):
+        nested = _row(_row(api.get(f"{CATEGORIES}?language=en").json(), "plain")["children"], "nested")
+        assert (nested["noindex"], nested["canonical_url"]) == (True, "https://shop.test/nested")
+
+    def test_detail_children_rows(self, api, seo_categories):
+        detail = api.get(f"{CATEGORIES}?language=en&url_key=plain").json()["results"][0]
+        child = _row(detail["children"], "nested")
+        assert (child["noindex"], child["canonical_url"]) == (True, "https://shop.test/nested")
 
     def test_row_matches_detail(self, api, seo_categories):
         row = _row(api.get(f"{CATEGORIES}?language=en").json(), "hidden")
@@ -149,49 +161,39 @@ def pim_set_product(channel_full):
     )
 
 
-def _build(channel_full, product, feature_idx, scope, feature_type, **value):
-    from django_pim.models import Feature, ProductAttribute
-    from process_logger import ProcessLogger
+def _build(channel_full, product, feature, **value):
+    from django_pim.models import ProductAttribute
 
     from django_matrix.repository.orm.product import Product as ProductRepository
 
-    feature, _ = Feature.objects.update_or_create(
-        idx=feature_idx,
-        defaults={
-            "scope": scope,
-            "feature_type": feature_type,
-            "is_seo": True,
-            "is_visible": False,
-            "name_t9n": {"en": feature_idx},
-        },
-    )
     pa = ProductAttribute.objects.create(product=product, feature=feature, **value)
     repository = ProductRepository(channel_full[0])
     repository.feature_sets_for_feature_cache = {}
-    repository.set_logger(ProcessLogger("TEST_SEO_SYSTEM_GATE"))
+    repository.set_logger(MagicMock())
     return repository.build_attribute(product, pa, [])
 
 
-class TestSystemFeatureWithoutFeatureSetRow:
-    def test_system_features_are_kept(self, channel_full, pim_set_product):
-        from django_pim.models import FeatureScopeEnum, FeatureTypeEnum
+def _feature(idx, scope, **extra):
+    from django_pim.models import Feature, FeatureTypeEnum
 
+    feature, _ = Feature.objects.get_or_create(
+        idx=idx, defaults={"scope": scope, "feature_type": FeatureTypeEnum.VARCHAR255, "name_t9n": {"en": idx}, **extra}
+    )
+    return feature
+
+
+class TestSystemFeatureWithoutFeatureSetRow:
+    def test_seo_features_are_kept(self, channel_full, pim_set_product):
+        from django_pim.models import Feature
+
+        # canonical_url and og_image as the pim migrations seed them, not redefined here
         canonical = _build(
             channel_full,
             pim_set_product,
-            "canonical_url",
-            FeatureScopeEnum.SYSTEM,
-            FeatureTypeEnum.VARCHAR255_T9N,
+            Feature.objects.get(idx="canonical_url"),
             value_txt_t9n={"en": "https://shop.test/p/canon"},
         )
-        og_image = _build(
-            channel_full,
-            pim_set_product,
-            "og_image",
-            FeatureScopeEnum.SYSTEM,
-            FeatureTypeEnum.VARCHAR255,
-            value_txt="/media/og.jpg",
-        )
+        og_image = _build(channel_full, pim_set_product, Feature.objects.get(idx="og_image"), value_txt="/media/og.jpg")
 
         assert canonical.attribute_value_t9n == {"en": "https://shop.test/p/canon"}
         assert og_image.attribute_value_text == "/media/og.jpg"
@@ -199,16 +201,16 @@ class TestSystemFeatureWithoutFeatureSetRow:
             assert attribute.is_seo is True
             assert (attribute.group_idx, attribute.group_name_t9n, attribute.group_position) == (None, None, None)
 
+    def test_visible_non_seo_system_feature_without_row_is_skipped(self, channel_full, pim_set_product):
+        from django_pim.models import FeatureScopeEnum
+
+        feature = _feature("size_table", FeatureScopeEnum.SYSTEM, is_visible=True)
+
+        assert _build(channel_full, pim_set_product, feature, value_txt="x") is None
+
     def test_global_feature_without_row_is_skipped(self, channel_full, pim_set_product):
-        from django_pim.models import FeatureScopeEnum, FeatureTypeEnum
+        from django_pim.models import FeatureScopeEnum
 
-        attribute = _build(
-            channel_full,
-            pim_set_product,
-            "seo_global_probe",
-            FeatureScopeEnum.GLOBAL,
-            FeatureTypeEnum.VARCHAR255,
-            value_txt="x",
-        )
+        feature = _feature("seo_global_probe", FeatureScopeEnum.GLOBAL, is_seo=True)
 
-        assert attribute is None
+        assert _build(channel_full, pim_set_product, feature, value_txt="x") is None

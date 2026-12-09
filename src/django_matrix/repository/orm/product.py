@@ -2,8 +2,9 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-from django_pim.models import FeatureInFeatureSet, FeatureScopeEnum, FeatureSet, FeatureTypeEnum, ProductAttribute
+from django_pim.models import FeatureInFeatureSet, FeatureSet, FeatureTypeEnum, ProductAttribute
 from django_pim.models import Product as PIMProduct
+from django_pim.settings import SEO_FEATURE_IDXS
 from process_logger import ProcessLoggerMixin
 
 from django_matrix import settings
@@ -220,8 +221,10 @@ class Product(ProcessLoggerMixin):
         fis_data = self.feature_sets_for_feature_cache[pa.feature.idx]
         feature_sets = [row[0] for row in fis_data]
 
-        is_system = pa.feature.scope == FeatureScopeEnum.SYSTEM
-        if product.feature_set and product.feature_set.idx not in feature_sets and not is_system:
+        # SEO features apply to every product (PIM treats SYSTEM features as members of every feature set); other
+        # SYSTEM features keep the feature-set gate, so a shop that marked them visible sees no change.
+        is_seo = pa.feature.idx in SEO_FEATURE_IDXS
+        if product.feature_set and product.feature_set.idx not in feature_sets and not is_seo:
             self.logger.set_code(2027)
             self.logger.info(
                 f"Attribute skipped bcs of feature_set: {product.feature_set.idx} not matched with feature: {pa.feature.idx} feature sets"

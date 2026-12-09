@@ -184,7 +184,7 @@ def _subtree_roots(categories, by_parent: dict, lang_iso: str, parent_url_keys: 
 
 def _category_indexing(cat, lang_iso: str) -> dict:
     """Indexing fields shared by the category detail and the list/tree rows."""
-    return {"canonical_url": cat.canonical_url_t9n.get(lang_iso), "noindex": cat.noindex}
+    return {"canonical_url": cat.canonical_url_t9n.get(lang_iso) or None, "noindex": cat.noindex}
 
 
 def _category_to_dict(cat, lang_iso: str, include_children: bool = False) -> dict:
