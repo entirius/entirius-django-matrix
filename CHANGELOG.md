@@ -4,24 +4,32 @@
 
 ### Added
 
-- v2 category list and tree rows carry `noindex` and `canonical_url` (the request language's), from the same
-  source as the single-category lookup, so a storefront can leave noindex or canonicalised categories out of a sitemap.
+- v2 category rows carry `noindex` and `canonical_url` (the request language's, `null` when empty) in the list, the
+  tree `children` and the detail `children`, from the same source as the single-category lookup, so a storefront can
+  leave noindexed or canonicalised categories out of a sitemap.
 - v2 products with `include=seo` or `include=full` return flat `canonical_url` and `og_image_url`, taken from the
-  `canonical_url` and `og_image` SEO attributes (as stored, no host prefix: the category `og_image_url` is also
-  returned as stored); `null` when the product has no value. `canonical_url` is the request language's value only, with
-  no fallback to another language (`seo_attributes[].value` keeps the platform fallback).
+  `canonical_url` and `og_image` SEO attributes as stored (no host prefix, like the category `og_image_url`), in the
+  request language only, with no fallback to another one (`seo_attributes[].value` keeps the platform fallback);
+  `null` when the product has no value. Documented in `docs/api-v2.md` (SEO fields).
 
-### Fixed
+### Changed
 
-- A single-product refresh (a CMS save) now removes the product's stale attribute rows and ProductT9N rows. Before,
-  a product with few attributes kept the old value next to the new one, and a cleared value stayed. The
-  `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR` guard now applies to channel runs only.
-- The read-model fill no longer checks SYSTEM features against the product's feature set (PIM treats SYSTEM features
-  as members of every feature set). `canonical_url` and `og_image` now reach `seo_attributes`; SYSTEM features that a
-  shop marked `is_visible` now appear in `attributes` (the default pim system fixture leaves `size_table` and
-  `rich_content` not visible, so on a default install nothing changes here). Without a `FeatureInFeatureSet` row their
-  attribute group is empty. The flat `canonical_url` / `og_image_url` come only from features with `is_seo` set.
-  Existing products need `fill-read-model` or their next save.
+- A single-product refresh (a CMS save) removes the product's attribute and ProductT9N rows that are older than the
+  run and that it did not write. Before, a product with few attributes kept the old value next to the new one, and a
+  cleared value stayed. The `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR` guard applies to channel runs only. A channel
+  run that restamps the same rows meanwhile no longer makes the rows this refresh wrote look stale.
+- A product whose read-model build fails (log 4007) keeps its stored representation, attribute and ProductT9N rows in
+  both channel and single-product runs. Before, the cleanup could remove the rows the failed build did not rewrite.
+- The read-model fill takes the SEO features (`meta_title`, `meta_description`, `canonical_url`, `og_image`,
+  `django_pim.settings.SEO_FEATURE_IDXS`) for every product, whatever its feature set (PIM treats SYSTEM features as
+  members of every feature set), so `canonical_url` and `og_image` reach `seo_attributes`. Without a
+  `FeatureInFeatureSet` row their attribute group is empty. Other SYSTEM features keep the feature-set check, so a
+  shop that marked one of them `is_visible` sees no change in `attributes`.
+
+### Upgrade
+
+- Release `entirius-django-pim` with the missing SEO features first, then run `fill-read-model` on each channel:
+  existing products get the new fields only after a fill or their next save.
 
 ## [5.1.2] - 2026-11-29
 
