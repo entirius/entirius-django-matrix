@@ -633,7 +633,9 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
     )
     attr_excluded = attr.filter(stale_rows(updated_at))
     if (
-        attr_excluded.count() > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * attr.count() and attr.count() > 1
+        not product_id
+        and attr_excluded.count() > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * attr.count()
+        and attr.count() > 1
     ) or stop_del_attr:
         process_logger.add_log_param("total", attr.count())
         process_logger.add_log_param("to_delete", attr_excluded.count())
@@ -658,7 +660,8 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
     product_t9n_excluded = product_t9n.filter(stale_rows(updated_at))
 
     if (
-        product_t9n_excluded.count() > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * product_t9n.count()
+        not product_id
+        and product_t9n_excluded.count() > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * product_t9n.count()
         and product_t9n.count() > 1
     ) or stop_del_t9n:
         process_logger.add_log_param("total", product_t9n.count())

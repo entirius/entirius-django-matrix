@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-from django_pim.models import FeatureInFeatureSet, FeatureSet, FeatureTypeEnum, ProductAttribute
+from django_pim.models import FeatureInFeatureSet, FeatureScopeEnum, FeatureSet, FeatureTypeEnum, ProductAttribute
 from django_pim.models import Product as PIMProduct
 from process_logger import ProcessLoggerMixin
 
@@ -220,7 +220,8 @@ class Product(ProcessLoggerMixin):
         fis_data = self.feature_sets_for_feature_cache[pa.feature.idx]
         feature_sets = [row[0] for row in fis_data]
 
-        if product.feature_set and product.feature_set.idx not in feature_sets:
+        is_system = pa.feature.scope == FeatureScopeEnum.SYSTEM
+        if product.feature_set and product.feature_set.idx not in feature_sets and not is_system:
             self.logger.set_code(2027)
             self.logger.info(
                 f"Attribute skipped bcs of feature_set: {product.feature_set.idx} not matched with feature: {pa.feature.idx} feature sets"

@@ -1,5 +1,28 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- v2 category list and tree rows carry `noindex` and `canonical_url` (the request language's), from the same
+  source as the single-category lookup, so a storefront can leave noindex or canonicalised categories out of a sitemap.
+- v2 products with `include=seo` or `include=full` return flat `canonical_url` and `og_image_url`, taken from the
+  `canonical_url` and `og_image` SEO attributes (as stored, no host prefix: the category `og_image_url` is also
+  returned as stored); `null` when the product has no value. `canonical_url` is the request language's value only, with
+  no fallback to another language (`seo_attributes[].value` keeps the platform fallback).
+
+### Fixed
+
+- A single-product refresh (a CMS save) now removes the product's stale attribute rows and ProductT9N rows. Before,
+  a product with few attributes kept the old value next to the new one, and a cleared value stayed. The
+  `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR` guard now applies to channel runs only.
+- The read-model fill no longer checks SYSTEM features against the product's feature set (PIM treats SYSTEM features
+  as members of every feature set). `canonical_url` and `og_image` now reach `seo_attributes`; SYSTEM features that a
+  shop marked `is_visible` now appear in `attributes` (the default pim system fixture leaves `size_table` and
+  `rich_content` not visible, so on a default install nothing changes here). Without a `FeatureInFeatureSet` row their
+  attribute group is empty. The flat `canonical_url` / `og_image_url` come only from features with `is_seo` set.
+  Existing products need `fill-read-model` or their next save.
+
 ## [5.1.2] - 2026-11-29
 
 ### Fixed

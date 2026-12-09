@@ -172,6 +172,10 @@ def _serialize_product(
             }
             for a in sku_attrs.get("seo", [])
         ]
+        seo_values = {a["feature_idx"]: a["value"] for a in product["seo_attributes"]}
+        canonical_row = next((a for a in sku_attrs.get("seo", []) if a["feature_idx"] == "canonical_url"), None)
+        product["canonical_url"] = _own_language_value(canonical_row, lang_iso) if canonical_row else None
+        product["og_image_url"] = seo_values.get("og_image") or None
 
     # Decision #35: extend categories with path (breadcrumbs) when full
     if "full" in include and product["categories"]:
@@ -297,6 +301,12 @@ def _resolve_attr_value(attr: dict, lang_iso: str) -> str | None:
         t9n = attr["attribute_value_t9n"]
         return t9n.get(lang_iso) or next(iter(t9n.values()), None) if isinstance(t9n, dict) else str(t9n)
     return None
+
+
+def _own_language_value(attr: dict, lang_iso: str) -> str | None:
+    t9n = attr.get("attribute_value_t9n")
+    value = t9n.get(lang_iso) if isinstance(t9n, dict) else attr.get("attribute_value_text")
+    return value or None
 
 
 def _json_languages(lang_iso: str, channel) -> tuple[str, ...]:

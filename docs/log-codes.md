@@ -40,9 +40,9 @@ Log codes are emitted via `ProcessLogger` during read model fill workers and via
 | 4029 | Fill — product representations | Bulk create/update failed |
 | 4030 | Fill — product t9n | Bulk create/update failed |
 | 4031 | Fill — attributes | Bulk create/update failed |
-| 4032 | Fill — product representations | Too many ProductRepresentation rows would be deleted. Operation stopped. See `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR`. |
-| 4033 | Fill — product t9n | Too many ProductT9N rows would be deleted. Operation stopped. |
-| 4034 | Fill — attributes | Too many Attribute rows would be deleted. Operation stopped. |
+| 4032 | Fill — attributes | Too many Attribute rows would be deleted. Operation stopped. Channel runs only. See `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR`. |
+| 4033 | Fill — product t9n | Too many ProductT9N rows would be deleted. Operation stopped. Channel runs only. |
+| 4034 | Fill — product representations | Too many ProductRepresentation rows would be deleted. Operation stopped. |
 
 ## Warnings (3xxx)
 

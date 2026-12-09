@@ -105,8 +105,7 @@ def _single_category_dict(channel, cat, lang_iso: str) -> dict:
         "og_image_url": cat.og_image_url or None,
         "meta_title": cat.meta_title_t9n.get(lang_iso),
         "meta_description": cat.meta_description_t9n.get(lang_iso),
-        "canonical_url": cat.canonical_url_t9n.get(lang_iso),
-        "noindex": cat.noindex,
+        **_category_indexing(cat, lang_iso),
         "nofollow": cat.nofollow,
         "rich_content": cat.rich_content,
         "position": cat.position,
@@ -183,6 +182,11 @@ def _subtree_roots(categories, by_parent: dict, lang_iso: str, parent_url_keys: 
     return roots
 
 
+def _category_indexing(cat, lang_iso: str) -> dict:
+    """Indexing fields shared by the category detail and the list/tree rows."""
+    return {"canonical_url": cat.canonical_url_t9n.get(lang_iso), "noindex": cat.noindex}
+
+
 def _category_to_dict(cat, lang_iso: str, include_children: bool = False) -> dict:
     result = {
         "idx": cat.idx,
@@ -190,6 +194,7 @@ def _category_to_dict(cat, lang_iso: str, include_children: bool = False) -> dic
         "url_keys": {k: v for k, v in cat.url_key_t9n.items() if v},
         "description": cat.description_lang(lang_iso) if hasattr(cat, "description_lang") else None,
         "image_url": cat.image_url or None,
+        **_category_indexing(cat, lang_iso),
         "position": cat.position,
         "products_count": 0,
     }
