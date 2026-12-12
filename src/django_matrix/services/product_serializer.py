@@ -11,9 +11,14 @@ import json
 from typing import Any
 
 from django.conf import settings
-from django_pim.settings import SYSTEM_FEATURE_CANONICAL_URL_IDX, SYSTEM_FEATURE_OG_IMAGE_IDX
+from django.db.models.functions import Lower
+from django_pim.settings import (
+    SYSTEM_FEATURE_CANONICAL_URL_IDX,
+    SYSTEM_FEATURE_NOINDEX_IDX,
+    SYSTEM_FEATURE_OG_IMAGE_IDX,
+)
 
-from django_matrix.enums import FeatureType
+from django_matrix.enums import FeatureType, ProductType
 from django_matrix.services.category_service import category_label
 
 
@@ -33,6 +38,9 @@ def serialize_products(results: list[dict], language, currency, country, channel
 
     # Batch-fetch url_keys for SEO hreflang (one query, not one per product)
     url_keys_cache = _prefetch_url_keys(skus, channel) if include & {"seo", "full"} else {}
+
+    # Batch-fetch EANs from PIM (one query, not one per product)
+    eans_cache = _prefetch_eans(results) if include & {"seo", "full"} else {}
 
     # Batch-fetch configurable children SKUs (one query, not one per product)
     children_cache = _prefetch_configurable_children(skus, channel) if include & {"related", "full"} else {}
@@ -57,6 +65,7 @@ def serialize_products(results: list[dict], language, currency, country, channel
             include,
             attrs_cache,
             url_keys_cache,
+            eans_cache,
             children_cache,
             cat_path_cache,
             cat_labels,
@@ -118,6 +127,7 @@ def _serialize_product(
     include: set[str],
     attrs_cache: dict,
     url_keys_cache: dict,
+    eans_cache: dict,
     children_cache: dict,
     cat_path_cache: dict,
     cat_labels: dict,
@@ -176,6 +186,9 @@ def _serialize_product(
         seo_rows = {a["feature_idx"]: a for a in sku_attrs.get("seo", [])}
         product["canonical_url"] = _own_language_value(seo_rows.get(SYSTEM_FEATURE_CANONICAL_URL_IDX), lang_iso)
         product["og_image_url"] = _own_language_value(seo_rows.get(SYSTEM_FEATURE_OG_IMAGE_IDX), lang_iso)
+        # The fill stores a BOOL as the text "True" / "False"
+        product["noindex"] = seo_rows.get(SYSTEM_FEATURE_NOINDEX_IDX, {}).get("attribute_value_text") == "True"
+        product["ean"] = eans_cache.get(sku.lower())
 
     # Decision #35: extend categories with path (breadcrumbs) when full
     if "full" in include and product["categories"]:
@@ -346,6 +359,16 @@ def _prefetch_url_keys(skus: list[str], channel) -> dict[str, dict[str, str]]:
         if lang and url_key:
             result.setdefault(sku, {})[lang] = url_key
     return result
+
+
+def _prefetch_eans(results: list[dict]) -> dict[str, str]:
+    """Batch-fetch {lower-cased sku: EAN} in one query; PIM indexes LOWER(sku), not sku. A configurable product has no
+    EAN, whatever PIM stores on it: it groups variants, and each variant carries its own."""
+    from django_pim.models import RealProduct
+
+    skus = [r["sku"].lower() for r in results if r.get("product_type") != ProductType.PRODUCT_CONFIGURABLE]
+    rows = RealProduct.objects.annotate(sku_key=Lower("sku")).filter(sku_key__in=skus).values_list("sku_key", "ean")
+    return {sku: ean for sku, ean in rows if ean}
 
 
 def _prefetch_configurable_children(skus: list[str], channel) -> dict[str, list[str]]:

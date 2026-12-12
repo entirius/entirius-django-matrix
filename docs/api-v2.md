@@ -38,18 +38,36 @@ one product reader serves both endpoints. Before the next major release it retur
 
 ## SEO fields
 
-These fields have no response schema yet, so the explorer does not list them.
+The explorer lists the product fields under `search/`; the rows of `categories/` and `products/` have no response
+schema yet.
 
 | Where | Field | Value |
 |-------|-------|-------|
 | `categories/` rows (list, tree `children`, detail `children`) and the `url_key` detail | `noindex` | `bool` from the PIM category |
 | same | `canonical_url` | the request language's value, `null` when empty; no fallback to another language |
 | `products/` and `search/` results with `include=seo` or `include=full` | `canonical_url` | the `canonical_url` SEO attribute in the request language, `null` when empty; no fallback to another language |
-| same | `og_image_url` | the `og_image` SEO attribute as stored (no host prefix), `null` when empty |
+| same | `og_image_url` | the `og_image` SEO attribute as stored (no host prefix), `null` when empty. One value for all languages; where the shop's feature has a value per language, the request language's |
+| same | `noindex` | `bool` from the `noindex` SEO attribute, `false` when the product has no value. The product stays in listings and search |
+| same | `ean` | the EAN of the PIM product as stored, `null` when empty; always `null` for a `CONFIGURABLE` product |
 
-`seo_attributes[].value` keeps the platform language fallback; the flat fields above do not. A product only carries
-SEO attributes after `fill-read-model` (or its next save) has run on a PIM that has the `canonical_url` and `og_image`
-features.
+```json
+{
+  "sku": "CANDLE-180",
+  "canonical_url": null,
+  "og_image_url": "/media/og/candle.jpg",
+  "noindex": false,
+  "ean": "5901234123457"
+}
+```
+
+`seo_attributes[].value` keeps the platform language fallback; the flat fields above do not. `seo_attributes` lists
+`noindex` too, with `value` `"True"` or `"False"`. A product only carries SEO attributes after `fill-read-model` (or its
+next save) has run on a PIM that has the features.
+
+An EAN names one article a customer can buy, so a configurable product has none: each variant answers with its own, in
+its own row (`products/?sku=<variant>&include=full`). For schema.org, put `gtin` on the variants, not on the
+`ProductGroup`. PIM checks the length of an EAN (8 to 16 characters), not its check digit. `ean` is read from PIM with
+each response, one query per page, so it needs no fill.
 
 ## Subnames
 

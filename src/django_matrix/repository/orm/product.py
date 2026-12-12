@@ -223,8 +223,8 @@ class Product(ProcessLoggerMixin):
 
         # SEO features apply to every product (PIM treats SYSTEM features as members of every feature set); other
         # SYSTEM features keep the feature-set gate, so a shop that marked them visible sees no change.
-        is_seo = pa.feature.idx in SEO_FEATURE_IDXS
-        if product.feature_set and product.feature_set.idx not in feature_sets and not is_seo:
+        is_reserved_seo = pa.feature.idx in SEO_FEATURE_IDXS
+        if product.feature_set and product.feature_set.idx not in feature_sets and not is_reserved_seo:
             self.logger.set_code(2027)
             self.logger.info(
                 f"Attribute skipped bcs of feature_set: {product.feature_set.idx} not matched with feature: {pa.feature.idx} feature sets"
@@ -264,7 +264,8 @@ class Product(ProcessLoggerMixin):
         _is_visible = getattr(pa.feature, "is_visible", True)
         _has_visual_asset = getattr(pa.feature, "has_visual_asset", False)
         _is_comparable = getattr(pa.feature, "is_comparable", False)
-        _is_seo = getattr(pa.feature, "is_seo", False)
+        # A reserved SEO feature counts whatever its flag: the CSV import creates it with the flag off.
+        _is_seo = is_reserved_seo or getattr(pa.feature, "is_seo", False)
         if not (_is_visible or _has_visual_asset or _is_comparable or _is_seo):
             self.logger.set_code(2028)
             self.logger.info(f"Attribute skipped: no front-facing flag for feature {pa.feature.idx}")

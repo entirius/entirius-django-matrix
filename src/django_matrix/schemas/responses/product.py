@@ -174,7 +174,7 @@ class AttachmentResponse(BaseModel):
 
 
 class ProductCore(BaseModel):
-    """Core product fields — always present in listing and detail."""
+    """Core product fields — always present in listing and detail; the SEO fields only with `include=seo` or `full`."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -211,4 +211,27 @@ class ProductCore(BaseModel):
     categories: list[CategoryResponse] = Field(
         default_factory=list,
         description="Categories this product belongs to (for GA4). With include=full: extended with path (breadcrumbs)",
+    )
+
+    canonical_url: str | None = Field(
+        None,
+        description="Canonical URL in the requested language, null when empty. Present only with include=seo or full",
+        examples=["https://shop.example/p/ergonomic-chair"],
+    )
+    og_image_url: str | None = Field(
+        None,
+        description="Open Graph image as stored, no host prefix, null when empty. Present only with include=seo or full",
+        examples=["/media/og/ergonomic-chair.jpg"],
+    )
+    noindex: bool = Field(
+        False,
+        description="Whether search engines should not index the product page; false when PIM has no value. "
+        "Present only with include=seo or full",
+        examples=[False],
+    )
+    ean: str | None = Field(
+        None,
+        description="EAN as PIM stores it, null when empty and always null for CONFIGURABLE (each variant has its "
+        "own). Present only with include=seo or full",
+        examples=["5901234123457"],
     )

@@ -86,7 +86,8 @@ PRODUCTS_PARAMS = [
         name="include",
         description=(
             "Comma-separated response groups: `visual_assets` (swatches), `attributes` "
-            "(visible attributes), `links` (product links), `full` (everything for PDP SSR)."
+            "(visible attributes), `seo` (`url_keys`, meta tags, `canonical_url`, `og_image_url`, `noindex`, `ean`), "
+            "`links` (product links), `full` (everything for PDP SSR)."
         ),
     ),
 ]
