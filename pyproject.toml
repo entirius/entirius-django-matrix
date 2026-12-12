@@ -1,6 +1,6 @@
 [project]
 name = "entirius-django-matrix"
-version = "5.1.2"
+version = "5.2.0"
 description = "Storefront read model for Entirius: a denormalized catalog projection with faceted search, prices and stock"
 keywords = ["django", "ecommerce", "entirius", "storefront", "read-model", "catalog", "search"]
 classifiers = [
@@ -37,7 +37,7 @@ dependencies = [
     "marshmallow-dataclass",
     "celery",
     "entirius-django-utils>=2.0.0",
-    "entirius-django-pim>=3.1.0",
+    "entirius-django-pim>=3.12.0",
     "entirius-django-regional>=2.0.0",
     "entirius-py-magento2-sdk2>=2.0.0",
     "entirius-py-idx-normalizator>=2.0.0",
