@@ -36,6 +36,8 @@ from django_matrix.utils.timestamp_print import timestamp_print
 POSITION_LAST = 9999999999
 ITERATOR = 1000
 
+SUBNAME_IDXS = (Attributes.SUBNAME, Attributes.SUBNAME1, Attributes.SUBNAME2)
+
 logger = logging.getLogger()
 
 
@@ -63,6 +65,16 @@ def merge_variant_data(
     for feature_idx, values in (variant_filter or {}).items():
         merged_filter[feature_idx] = list(set(merged_filter.get(feature_idx, []) + values))
     return merged_search, merged_filter
+
+
+def merge_subnames(main_attr: dict) -> list | None:
+    """The values of the subname features in the order of `PRODUCT_ADDITIONAL_ATTRIBUTES`, each value once."""
+    subnames = []
+    for idx in settings.PRODUCT_ADDITIONAL_ATTRIBUTES:
+        for value in main_attr.get(idx, []) if idx in SUBNAME_IDXS else []:
+            if value not in subnames:
+                subnames.append(value)
+    return subnames or None
 
 
 def import_reviews_for_product(sku):
@@ -224,6 +236,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
     product_representation_to_save = {}
     product_t9n_to_save = {}
     attribute_to_save = {}
+    failed_skus = set()  # a product whose build raised keeps its read-model rows
 
     timestamp_print("Prepare Product readmodel data")
     pim_products = pim_products.iterator(ITERATOR)
@@ -309,9 +322,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
                         else:
                             x = product_repository.get_attribute_by_type(pa, pa.feature.feature_type)
                         feature_idx = pa.feature.idx
-                        if feature_idx in [Attributes.SUBNAME1, Attributes.SUBNAME2]:
-                            feature_idx = "subname"
-                        for lang, attr_val in x.items():
+                        for lang, attr_val in (x or {}).items():
                             if feature_idx not in product_main_attributes[lang]:
                                 product_main_attributes[lang][feature_idx] = []
                             data_val = attr_val
@@ -505,7 +516,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
                     short_desc=main_attr.get(Attributes.SHORT_DESC, None),
                     url_key=substring(main_attr.get(Attributes.URL_KEY, None)),
                     badges=main_attr.get(Attributes.BADGE, None),
-                    subnames=main_attr.get("subname", None),
+                    subnames=merge_subnames(main_attr),
                     brands=main_attr.get(Attributes.BRAND, None),
                     meta_title=main_attr.get(Attributes.META_TITLE, None),
                     meta_description=main_attr.get(Attributes.META_DESCRIPTION, None),
@@ -526,7 +537,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
                 Attributes.URL_KEY,
                 Attributes.META_DESCRIPTION,
                 Attributes.META_TITLE,
-            ] + settings.PRODUCT_ADDITIONAL_ATTRIBUTES
+            ] + settings.ADDITIONAL_ATTRIBUTES_WITHOUT_ROW
             for pa in products_attributes:
                 a = product_repository.build_attribute(pim_product, pa, attributes_for_skip, linking_attributes)
                 if not a:
@@ -541,6 +552,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
                 process_logger.info(f"Attribute {pa.feature.idx} for {sku} added to save queue")
 
         except Exception as e:
+            failed_skus.add(sku)
             process_logger.set_code(4007)
             process_logger.exception(e)
 
@@ -558,6 +570,8 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
 
     timestamp_print("Saving products representations")
 
+    # A product run keeps what it wrote even when a channel run restamped those rows meanwhile with an older stamp.
+    saved_skus = set(product_representation_to_save)
     stop_del_pr = False
     try:
         created, updated = product_repository.product_representation_bulk_update_or_create(
@@ -594,6 +608,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
         process_logger.set_code(4030)
         process_logger.exception(e)
 
+    saved_languages = {lang for lang, by_sku in product_t9n_to_save.items() if product_id in by_sku}
     del product_t9n_to_save
     collect_garbage(product_id)
 
@@ -621,6 +636,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
         process_logger.set_code(4031)
         process_logger.exception(e)
 
+    saved_hashes = set(attribute_to_save.get(product_id, {}))
     del attribute_to_save
     collect_garbage(product_id)
 
@@ -631,10 +647,18 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
     attr = Attribute.objects.filter(
         product__channel=channel, product__product_type=ProductType.map(product_class), **query
     )
-    attr_excluded = attr.filter(stale_rows(updated_at))
+    attr_excluded = attr.filter(stale_rows(updated_at)).exclude(product__sku__in=failed_skus)
+    if product_id:
+        attr_excluded = attr_excluded.exclude(hash__in=saved_hashes)
     if (
-        attr_excluded.count() > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * attr.count() and attr.count() > 1
-    ) or stop_del_attr:
+        (
+            not product_id
+            and attr_excluded.count() > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * attr.count()
+            and attr.count() > 1
+        )
+        or stop_del_attr
+        or stop_del_pr
+    ):
         process_logger.add_log_param("total", attr.count())
         process_logger.add_log_param("to_delete", attr_excluded.count())
         process_logger.set_code(4032)
@@ -655,12 +679,21 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
         product_representation__product_type=ProductType.map(product_class),
         **query,
     )
-    product_t9n_excluded = product_t9n.filter(stale_rows(updated_at))
+    product_t9n_excluded = product_t9n.filter(stale_rows(updated_at)).exclude(
+        product_representation__sku__in=failed_skus
+    )
+    if product_id:
+        product_t9n_excluded = product_t9n_excluded.exclude(language__iso2__in=saved_languages)
 
     if (
-        product_t9n_excluded.count() > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * product_t9n.count()
-        and product_t9n.count() > 1
-    ) or stop_del_t9n:
+        (
+            not product_id
+            and product_t9n_excluded.count() > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * product_t9n.count()
+            and product_t9n.count() > 1
+        )
+        or stop_del_t9n
+        or stop_del_pr
+    ):
         process_logger.add_log_param("total", product_t9n.count())
         process_logger.add_log_param("to_delete", product_t9n_excluded.count())
         process_logger.set_code(4033)
@@ -679,7 +712,9 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
     product_representation = ProductRepresentation.objects.filter(
         channel=channel, product_type=ProductType.map(product_class), **query
     )
-    product_representation_excluded = product_representation.filter(stale_rows(updated_at))
+    product_representation_excluded = product_representation.filter(stale_rows(updated_at)).exclude(sku__in=failed_skus)
+    if product_id:
+        product_representation_excluded = product_representation_excluded.exclude(sku__in=saved_skus)
     if (
         product_representation_excluded.count()
         > DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR * product_representation.count()

@@ -7,6 +7,11 @@ from django.conf import settings
 # This attributes will be added to product read model
 # You can't add more without implementing it, but u can substract some if your volkanos not using it
 PRODUCT_ADDITIONAL_ATTRIBUTES = getattr(
+    settings, "PRODUCT_ADDITIONAL_ATTRIBUTES", ["badge", "subname1", "subname", "subname2", "brand"]
+)
+# Additional attributes that get no row in `attributes`, as they have a field of their own. `subname` joined the default
+# list above later: a shop that shows it in `attributes` (a visible feature) keeps it there.
+ADDITIONAL_ATTRIBUTES_WITHOUT_ROW = getattr(
     settings, "PRODUCT_ADDITIONAL_ATTRIBUTES", ["badge", "subname1", "subname2", "brand"]
 )
 
