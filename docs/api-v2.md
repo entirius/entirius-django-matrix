@@ -51,5 +51,11 @@ These fields have no response schema yet, so the explorer does not list them.
 SEO attributes after `fill-read-model` (or its next save) has run on a PIM that has the `canonical_url` and `og_image`
 features.
 
+## Subnames
+
+`subnames` holds the values of the PIM features `subname1`, `subname` and `subname2`, in this order, each value once. A
+text feature gives a string, a SELECT one an object (`idx`, `name`, `extension`). A shop that sets
+`PRODUCT_ADDITIONAL_ATTRIBUTES` decides which of them count and in which order.
+
 For release history see the [Changelog](/volkanos/modules/matrix/changelog/). Internal response shapes and
 architectural decisions live in `django-matrix/docs/api-v2-*.md`.

@@ -25,6 +25,15 @@
   members of every feature set), so `canonical_url` and `og_image` reach `seo_attributes`. Without a
   `FeatureInFeatureSet` row their attribute group is empty. Other SYSTEM features keep the feature-set check, so a
   shop that marked one of them `is_visible` sees no change in `attributes`.
+- `subnames` has a fixed order, the one of `PRODUCT_ADDITIONAL_ATTRIBUTES`, and holds each value once. Before, the order
+  was the one the database returned the rows in.
+
+### Fixed
+
+- A `subname` typed in PIM or the CMS reaches `subnames`, and with it the search: the default of
+  `PRODUCT_ADDITIONAL_ATTRIBUTES` is now `["badge", "subname1", "subname", "subname2", "brand"]`. A shop that sets the
+  list itself keeps its own. A visible `subname` also keeps its row in `attributes`.
+- An additional attribute without a value (e.g. a cleared `subname2`) no longer logs error 4017 on every fill.
 
 ### Upgrade
 

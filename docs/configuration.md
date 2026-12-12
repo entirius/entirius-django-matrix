@@ -18,7 +18,7 @@ All settings are read from Django settings via `getattr(settings, ...)` with the
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `PRODUCT_ADDITIONAL_ATTRIBUTES` | `list[str]` | `["badge", "subname1", "subname2", "brand"]` | PIM attribute idxs to include in the product read model beyond core fields. Reduce to exclude unused attributes. |
+| `PRODUCT_ADDITIONAL_ATTRIBUTES` | `list[str]` | `["badge", "subname1", "subname", "subname2", "brand"]` | PIM attribute idxs to include in the product read model beyond core fields. Reduce to exclude unused attributes. The order of the `subname*` entries is the order of the product's `subnames`. The listed attributes get no row in `attributes`; only `subname` from the default list keeps one when its feature is visible. |
 | `PRICE_TYPE` | `str` | `"GROSS"` | Whether to save `NET` or `GROSS` price into the read model. |
 | `PRICE_DECIMAL_PLACES` | `str` | `".01"` | Price rounding precision string (e.g., `".01"` rounds to 2 decimal places). |
 | `MATRIX_PRODUCTS_PARALLEL_QUERIES` | `bool` | `True` | Run product subqueries in parallel DB connections. Verify connection pool sizing before enabling on high-traffic deployments. |

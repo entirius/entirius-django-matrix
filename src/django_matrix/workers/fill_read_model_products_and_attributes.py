@@ -36,6 +36,8 @@ from django_matrix.utils.timestamp_print import timestamp_print
 POSITION_LAST = 9999999999
 ITERATOR = 1000
 
+SUBNAME_IDXS = (Attributes.SUBNAME, Attributes.SUBNAME1, Attributes.SUBNAME2)
+
 logger = logging.getLogger()
 
 
@@ -63,6 +65,16 @@ def merge_variant_data(
     for feature_idx, values in (variant_filter or {}).items():
         merged_filter[feature_idx] = list(set(merged_filter.get(feature_idx, []) + values))
     return merged_search, merged_filter
+
+
+def merge_subnames(main_attr: dict) -> list | None:
+    """The values of the subname features in the order of `PRODUCT_ADDITIONAL_ATTRIBUTES`, each value once."""
+    subnames = []
+    for idx in settings.PRODUCT_ADDITIONAL_ATTRIBUTES:
+        for value in main_attr.get(idx, []) if idx in SUBNAME_IDXS else []:
+            if value not in subnames:
+                subnames.append(value)
+    return subnames or None
 
 
 def import_reviews_for_product(sku):
@@ -310,9 +322,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
                         else:
                             x = product_repository.get_attribute_by_type(pa, pa.feature.feature_type)
                         feature_idx = pa.feature.idx
-                        if feature_idx in [Attributes.SUBNAME1, Attributes.SUBNAME2]:
-                            feature_idx = "subname"
-                        for lang, attr_val in x.items():
+                        for lang, attr_val in (x or {}).items():
                             if feature_idx not in product_main_attributes[lang]:
                                 product_main_attributes[lang][feature_idx] = []
                             data_val = attr_val
@@ -506,7 +516,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
                     short_desc=main_attr.get(Attributes.SHORT_DESC, None),
                     url_key=substring(main_attr.get(Attributes.URL_KEY, None)),
                     badges=main_attr.get(Attributes.BADGE, None),
-                    subnames=main_attr.get("subname", None),
+                    subnames=merge_subnames(main_attr),
                     brands=main_attr.get(Attributes.BRAND, None),
                     meta_title=main_attr.get(Attributes.META_TITLE, None),
                     meta_description=main_attr.get(Attributes.META_DESCRIPTION, None),
@@ -527,7 +537,7 @@ def fill_read_model_products_and_attributes(channel: Channel, product_class: int
                 Attributes.URL_KEY,
                 Attributes.META_DESCRIPTION,
                 Attributes.META_TITLE,
-            ] + settings.PRODUCT_ADDITIONAL_ATTRIBUTES
+            ] + settings.ADDITIONAL_ATTRIBUTES_WITHOUT_ROW
             for pa in products_attributes:
                 a = product_repository.build_attribute(pim_product, pa, attributes_for_skip, linking_attributes)
                 if not a:

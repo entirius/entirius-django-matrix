@@ -109,6 +109,7 @@ class Attributes:
     SHORT_DESC = "short_description"
     URL_KEY = "url_key"
     BADGE = "badge"
+    SUBNAME = "subname"
     SUBNAME1 = "subname1"
     SUBNAME2 = "subname2"
     BRAND = "brand"

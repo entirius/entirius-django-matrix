@@ -186,7 +186,12 @@ class ProductCore(BaseModel):
     name: str = Field(description="Product name (translated)", examples=["Ergonomic Office Chair"])
     main_image: MainImageResponse | None = Field(None, description="Pre-resolved main image with source_set")
     badges: list[BadgeBrandItem] | None = Field(None, description="System SELECT attributes from PIM (badge)")
-    subnames: list[BadgeBrandItem] | None = Field(None, description="Additional name labels")
+    subnames: list[BadgeBrandItem | str] | None = Field(
+        None,
+        description="Additional name labels, each once: strings from text features (the PIM default), objects from "
+        "SELECT ones. Order: `subname1`, `subname`, `subname2`",
+        examples=[["Soy candle", "180 ml"]],
+    )
     brands: list[BadgeBrandItem] | None = Field(None, description="Brand SELECT attributes from PIM")
 
     feature_set: FeatureSetResponse | None = Field(None, description="Product's feature set")
