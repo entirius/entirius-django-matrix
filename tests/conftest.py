@@ -3,10 +3,13 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 from decimal import Decimal
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
+
+from tests.pim_fill import set_pim_value
 
 User = get_user_model()
 
@@ -332,6 +335,33 @@ def product_with_reviews(channel_full):
         final_net=Decimal("162.60"),
     )
     return pr
+
+
+# ── PIM side of a fill ──────────────────────────────────────────────
+
+
+@pytest.fixture
+def pim_product(channel_full):
+    """PIM product `PIM-1` of the channel `test-v2`: a name, no other value."""
+    from django_pim.models import Channel as PimChannel
+    from django_pim.models import FeatureSet, Product, RealProduct
+
+    from django_matrix.repository.orm.product import Product as ProductRepository
+
+    ch, lang, currency, _ = channel_full
+    shop, _ = PimChannel.objects.get_or_create(
+        idx=ch.idx, defaults={"name": ch.idx, "default_language": lang, "default_currency": currency}
+    )
+    product = Product.objects.create(
+        product_class=1,
+        real_product=RealProduct.objects.create(sku="PIM-1"),
+        shop=shop,
+        feature_set=FeatureSet.objects.create(idx="pim-set", name="Pim set"),
+        is_enabled=True,
+    )
+    with patch.dict(ProductRepository.feature_sets_for_feature_cache, clear=True):
+        set_pim_value(product, "name", "TEXT_T9N", value_txt_t9n={"en": "Jar"})
+        yield product
 
 
 # ── Search fixtures (33731) ─────────────────────────────────────────

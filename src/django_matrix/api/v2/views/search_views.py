@@ -45,7 +45,8 @@ SEARCH_PARAMS = [
     _S_SORT_PARAM,
     OpenApiParameter(
         name="include",
-        description="Response groups of the products, as in `products/`: `visual_assets`, `attributes`, `links`, `full`.",
+        description="Response groups of the products, as in `products/`: `visual_assets`, `attributes`, `seo`, `links`, "
+        "`full`.",
     ),
 ]
 

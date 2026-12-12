@@ -1,5 +1,55 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- v2 category rows carry `noindex` and `canonical_url` (the request language's, `null` when empty) in the list, the
+  tree `children` and the detail `children`, from the same source as the single-category lookup, so a storefront can
+  leave noindexed or canonicalised categories out of a sitemap.
+- v2 products with `include=seo` or `include=full` return flat `canonical_url` and `og_image_url`, taken from the
+  `canonical_url` and `og_image` SEO attributes as stored (no host prefix, like the category `og_image_url`), in the
+  request language only, with no fallback to another one (`seo_attributes[].value` keeps the platform fallback);
+  `null` when the product has no value. Documented in `docs/api-v2.md` (SEO fields).
+- v2 products with `include=seo` or `include=full` return `noindex`, a boolean from the PIM SEO feature `noindex`,
+  `false` when the product has no value. `seo_attributes` lists the feature as well.
+- v2 products with `include=seo` or `include=full` return `ean`, the EAN stored in PIM, `null` when empty, read with one
+  query per page. A configurable product always answers `null`: each variant has its own EAN.
+- The OpenAPI schema of `search/` products lists `canonical_url`, `og_image_url`, `noindex` and `ean`, and types
+  `subnames` as it is returned: strings from text features, objects from SELECT ones.
+
+### Changed
+
+- A single-product refresh (a CMS save) removes the product's attribute and ProductT9N rows that are older than the
+  run and that it did not write. Before, a product with few attributes kept the old value next to the new one, and a
+  cleared value stayed. The `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR` guard applies to channel runs only. A channel
+  run that restamps the same rows meanwhile no longer makes the rows this refresh wrote look stale.
+- A product whose read-model build fails (log 4007) keeps its stored representation, attribute and ProductT9N rows in
+  both channel and single-product runs. Before, the cleanup could remove the rows the failed build did not rewrite.
+- The read-model fill takes the SEO features (`meta_title`, `meta_description`, `canonical_url`, `og_image`, `noindex`,
+  `django_pim.settings.SEO_FEATURE_IDXS`) for every product, whatever its feature set (PIM treats SYSTEM features as
+  members of every feature set) and whatever the feature's `is_seo` flag (a feature created by a CSV import has it off),
+  so `canonical_url`, `og_image` and `noindex` reach `seo_attributes`. Without a `FeatureInFeatureSet` row their
+  attribute group is empty. Other SYSTEM features keep the feature-set check, so a shop that marked one of them
+  `is_visible` sees no change in `attributes`.
+- `subnames` has a fixed order, the one of `PRODUCT_ADDITIONAL_ATTRIBUTES`, and holds each value once. Before, the order
+  was the one the database returned the rows in.
+
+### Fixed
+
+- A `subname` typed in PIM or the CMS reaches `subnames`, and with it the search: the default of
+  `PRODUCT_ADDITIONAL_ATTRIBUTES` is now `["badge", "subname1", "subname", "subname2", "brand"]`. A shop that sets the
+  list itself keeps its own. A visible `subname` also keeps its row in `attributes`.
+- An additional attribute without a value (e.g. a cleared `subname2`) no longer logs error 4017 on every fill.
+
+### Upgrade
+
+- Needs `entirius-django-pim` 3.12.0 or later: its `migrate` creates the `noindex` feature and the missing SEO ones.
+- Run `fill-read-model` on each channel: existing products get `canonical_url`, `og_image_url`, `noindex` and `subname` in
+  `subnames` only after a fill or their next save. `ean` needs no fill. No migration.
+- With `VISIBILITY_MECHANISM = 2` the v1 endpoint `attributes/` lists every filled feature that is not blacklisted: add
+  `canonical_url`, `og_image` and `noindex` to `BLACKLISTED_FEATURES_IDX_VISIBILITY` unless the shop should show them.
+
 ## [5.1.2] - 2026-11-29
 
 ### Fixed

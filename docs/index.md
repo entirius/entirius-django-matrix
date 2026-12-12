@@ -102,6 +102,8 @@ URL prefix: `api/matrix/<version>/<channel_idx>/`
 
 Returns PIM categories directly (same source as Cynthia categories). No pagination — returns the full list for the channel. Replaces the Cynthia categories endpoint for new projects (React storefront).
 
+Every category row (list, tree and detail) carries `noindex` and `canonical_url` (request language, `null` when empty), so a sitemap can skip noindexed or canonicalised categories. See [API v2](./api-v2/#seo-fields).
+
 ### URL Maps
 
 | Endpoint | Description |

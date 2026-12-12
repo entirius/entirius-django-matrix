@@ -18,7 +18,7 @@ All settings are read from Django settings via `getattr(settings, ...)` with the
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `PRODUCT_ADDITIONAL_ATTRIBUTES` | `list[str]` | `["badge", "subname1", "subname2", "brand"]` | PIM attribute idxs to include in the product read model beyond core fields. Reduce to exclude unused attributes. |
+| `PRODUCT_ADDITIONAL_ATTRIBUTES` | `list[str]` | `["badge", "subname1", "subname", "subname2", "brand"]` | PIM attribute idxs to include in the product read model beyond core fields. Reduce to exclude unused attributes. The order of the `subname*` entries is the order of the product's `subnames`. The listed attributes get no row in `attributes`; only `subname` from the default list keeps one when its feature is visible. |
 | `PRICE_TYPE` | `str` | `"GROSS"` | Whether to save `NET` or `GROSS` price into the read model. |
 | `PRICE_DECIMAL_PLACES` | `str` | `".01"` | Price rounding precision string (e.g., `".01"` rounds to 2 decimal places). |
 | `MATRIX_PRODUCTS_PARALLEL_QUERIES` | `bool` | `True` | Run product subqueries in parallel DB connections. Verify connection pool sizing before enabling on high-traffic deployments. |
@@ -102,7 +102,7 @@ To use the `suggest_m2` endpoint with Magento2 as the search backend, set `MAGEN
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR` | `float` | `0.3` | Maximum fraction of rows that can be deleted in a single bulk cleanup pass. If a fill-read-model run would delete more than this fraction of existing rows, the operation stops and logs error 4032/4033/4034. Prevents accidental data wipeout from bad imports. Raise only with explicit intent. |
+| `DELETE_WHEN_IMPORT_OLD_DATA_SAFETY_FACTOR` | `float` | `0.3` | Maximum fraction of rows that can be deleted in a single bulk cleanup pass. If a fill-read-model run would delete more than this fraction of existing rows, the operation stops and logs error 4032 (Attribute), 4033 (ProductT9N) or 4034 (ProductRepresentation). Prevents accidental data wipeout from bad imports. Raise only with explicit intent. Applies to channel runs only: a single-product refresh removes the stale Attribute and ProductT9N rows of that product. A product whose build failed (4007) keeps its rows in every run. |
 
 ## URL Configuration
 
