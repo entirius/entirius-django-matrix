@@ -19,6 +19,7 @@ from django_matrix.api.v2.views.product_views import (
     _safe_int,
     parse_include,
     parse_page,
+    parse_page_size,
     parse_prefix_params,
     parse_range_params,
     parse_sort_params,
@@ -77,7 +78,7 @@ class SearchView(ChannelMixin, APIView):
         scope = request.query_params.get("scope", "products,categories")
         limit = _safe_int(request.query_params.get("limit"), 5)
         page = parse_page(request.query_params.get("page"))
-        page_size = min(_safe_int(request.query_params.get("page_size"), 12), 100)
+        page_size = parse_page_size(request.query_params.get("page_size"))
 
         filters = parse_prefix_params(request.query_params, "q_")
         ranges = parse_range_params(request.query_params, "r_")

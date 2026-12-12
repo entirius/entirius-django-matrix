@@ -9,11 +9,15 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from django_matrix import settings
 from django_matrix.api.v2.mixins import ChannelMixin, known_query_params
 from django_matrix.schemas.responses.common import CountResponse, PaginatedResponse
 from django_matrix.services import product_service
 from django_matrix.services.meta import build_meta
 from django_matrix.services.product_serializer import serialize_products
+
+DEFAULT_PAGE_SIZE = 12
+MAX_PAGE_SIZE = 100
 
 # Dynamic feature filters, shared across products/, products/count/, options/, search/.
 # Documented once here so the generated OpenAPI spec stays consistent (DRY).
@@ -138,7 +142,7 @@ class ProductsView(ChannelMixin, APIView):
         language, currency, country = self.get_regional(channel)
 
         page = parse_page(request.query_params.get("page"))
-        page_size = min(_safe_int(request.query_params.get("page_size"), 12), 100)
+        page_size = parse_page_size(request.query_params.get("page_size"))
         include = parse_include(request.query_params.get("include", ""))
 
         results, has_next_page, warnings = product_service.list_products(
@@ -295,6 +299,11 @@ def _safe_int(value, default: int) -> int:
 def parse_page(value) -> int:
     """1-based page number. `?page=0` and negatives would produce a negative SQL OFFSET (HTTP 500)."""
     return max(_safe_int(value, 1), 1)
+
+
+def parse_page_size(value) -> int:
+    """Rows per page: at most MAX_PAGE_SIZE, or PAGINATION_MAX_RESULTS_COUNT when the service sets a lower one."""
+    return min(_safe_int(value, DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE, settings.PAGINATION_MAX_RESULTS_COUNT)
 
 
 def parse_include(include_str: str) -> set[str]:
