@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.2.1] - 2026-12-12
+
+### Fixed
+
+- v2 `products/` and `search/` with the largest page (`page_size=100` by default) answer `has_next_page` correctly.
+  Before, `PAGINATION_MAX_RESULTS_COUNT` also cut the extra row that tells whether a next page exists, so every page
+  looked like the last one: a client that follows `has_next_page`, such as the storefront sitemap, stopped after 100
+  products, and `search/` gave 100 as the `total`. A service that raised the setting to 101 to avoid this can drop it.
+- v2 `page_size` respects a `PAGINATION_MAX_RESULTS_COUNT` below 100. Before, the answer was cut to the setting while
+  the next page still skipped `page_size` rows, so products in between were never listed.
+
 ## [5.2.0] - 2026-12-12
 
 ### Added

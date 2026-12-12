@@ -72,8 +72,9 @@ class BaseQuery(SimpleQuery):
             self.limit = settings.PAGINATION_DEFAULT_RESULTS_COUNT
         if self.limit <= 0:
             self.limit = 1
-        if self.limit > settings.PAGINATION_MAX_RESULTS_COUNT:
-            self.limit = settings.PAGINATION_MAX_RESULTS_COUNT
+        # The cap is on the page: the probe row of a `page_size` query comes on top of it.
+        max_limit = settings.PAGINATION_MAX_RESULTS_COUNT + (1 if self.page_size else 0)
+        self.limit = min(self.limit, max_limit)
 
     def offset(self):
         if self.page == 0 or self.page is None:
