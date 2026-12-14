@@ -74,21 +74,22 @@ def _set_v2_range_fields(pp: "ProductPrice"):
         )
         pp.percent_off = int(badge) if badge and badge > 0 else None
     else:
-        pp.gross = pp.range_from if pp.range_from else pp.gross
-        pp.net = Decimal(pp.price_tax_config_opposite_from) if pp.price_tax_config_opposite_from else pp.net
-        pp.final_gross = pp.special_price_range_from if pp.special_price_range_from else pp.gross
-        pp.final_net = (
-            Decimal(pp.special_price_tax_config_opposite_from) if pp.special_price_tax_config_opposite_from else pp.net
-        )
-        pp.special_gross = pp.special_price_range_from
-        pp.special_net = (
-            Decimal(pp.special_price_tax_config_opposite_from) if pp.special_price_tax_config_opposite_from else None
-        )
         pp.range_from_net = None
         pp.range_to_net = None
         pp.range_from_special_net = None
         pp.range_to_special_net = None
-        pp.percent_off = int(calculate_badge(pp.special_gross, pp.gross)) if pp.special_gross and pp.gross else None
+
+
+def _set_v2_parent_price_fields(pp: "ProductPrice", price_obj, has_special_price: bool, is_first_variant: bool):
+    """Populate v2 fields of a parent without a price range: the shared price, the cheapest special price so far."""
+    special_gross = price_obj.special_gross_value if has_special_price else None
+    special_net = price_obj.special_net_value if has_special_price else None
+    if not is_first_variant and pp.special_gross and (not special_gross or pp.special_gross < special_gross):
+        special_gross, special_net = pp.special_gross, pp.special_net
+    badge_value = calculate_badge(special_gross, price_obj.gross_value)
+    _set_v2_price_fields(
+        pp, price_obj, price_obj.gross_value, price_obj.net_value, special_gross, special_net, badge_value
+    )
 
 
 def calculate_badge(special_price, normal_price) -> Decimal:
@@ -427,6 +428,13 @@ def fill_read_model_prices(channel: Channel, product_id: str = None):
                                 else:
                                     # Wymuś aktualizację zakresu cen dla rodzica, i nie odnoś się do starej danych parenta przy pierwszej iteracji dla danego rodzica
                                     first_iteration_for_parent = parent.pk not in processed_parents_pk
+                                    if first_iteration_for_parent:
+                                        pp.special_price_range_from = None
+                                        pp.special_price_range_to = None
+                                        pp.special_price_tax_config_opposite_from = None
+                                        pp.special_price_tax_config_opposite_to = None
+                                        pp.omnibus_price_from = None
+                                        pp.omnibus_price_to = None
 
                                     # Jeśli pola zakresu były wyczyszczone (stan bez zakresu), przywróć je z pól pojedynczej ceny do trackowania
                                     if pp.range_from is None and not first_iteration_for_parent:
@@ -505,11 +513,11 @@ def fill_read_model_prices(channel: Channel, product_id: str = None):
                                         ):
                                             pp.special_price_tax_config_opposite_to = special_price_tax_config_opposite
 
-                                        badge_value = calculate_badge(pp.special_price_range_from, pp.range_from)
-                                        if badge_value > 0:
-                                            pp.promo_badge = str(badge_value) + "%"
-                                        else:
-                                            pp.promo_badge = None
+                                    badge_value = calculate_badge(pp.special_price_range_from, pp.range_from)
+                                    if badge_value > 0:
+                                        pp.promo_badge = str(badge_value) + "%"
+                                    else:
+                                        pp.promo_badge = None
 
                                     if omnibus_price:
                                         if (
@@ -554,14 +562,19 @@ def fill_read_model_prices(channel: Channel, product_id: str = None):
                                         pp.special_price_tax_config_opposite_to = None
                                         pp.omnibus_price_from = None
                                         pp.omnibus_price_to = None
-                                    pp.has_special_price = has_special_price
-                                    pp.special_from_date = special_from_date
-                                    pp.special_to_date = special_to_date
+                                    if first_iteration_for_parent or has_special_price or not pp.has_special_price:
+                                        pp.has_special_price = has_special_price
+                                        pp.special_from_date = special_from_date
+                                        pp.special_to_date = special_to_date
                                     pp.tax_amount = tax_amount
                                     pp.tax_rule = tax_rule
                                     pp.is_only_for_verified_user = is_only_for_verified_user
                                     # v2 dual-write: set range net fields from v1 opposite fields
                                     _set_v2_range_fields(pp)
+                                    if not pp.is_range:
+                                        _set_v2_parent_price_fields(
+                                            pp, price_obj, has_special_price, first_iteration_for_parent
+                                        )
                                     processed_parents_pk.append(parent.pk)
                                 pp_modified[id(pp)] = pp
                             except Exception as e:
