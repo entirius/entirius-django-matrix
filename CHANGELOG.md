@@ -6,18 +6,22 @@
 
 - A configurable product whose variants share one regular price returns their promotion in v2: `final_gross`,
   `final_net`, `special_gross`, `special_net` and `percent_off` carry the cheapest special price of the variants, the
-  same one as v1 `final_price` and `special_price`. Before, some of these fields were `null` or held the regular price.
+  same one as v1 `final_price` and `special_price` when the variants share one tax rate. Before, some of these fields
+  were `null` or held the regular price.
 - v2 `gross` and `net` of such a product follow a change of the regular price on the next fill. Before, they kept the
   values from the fill that created the row, unless the product had a price range earlier.
 - `has_special_price` of a configurable product, with one price or with a price range, is `true` when any of its variants
   is on promotion, and `special_from_date` and `special_to_date` come from the last promoted variant. Before, all three
   came from the last variant, promoted or not. More configurable products therefore match the v1
   `has_special_price=true` filter and leave `has_special_price=false`.
-- A promotion that ended or changed no longer stays on a configurable product after a price fill. Before, the old special
-  price (v1 and v2), `percent_off` and `promo_badge` could stay. The regular price range and the prices of simple
+- A promotion that ended or changed no longer stays on a configurable product after a price fill that reads the price of
+  at least one of its variants for the same channel, country and currency. Before, the old special price (v1 and v2),
+  `percent_off` and `promo_badge` could stay. After a price range became one price, price sorting and the price filter
+  (v1 `range`, v2 `r_price`) could also use the old special price. The regular price range and the prices of simple
   products and variants do not change.
-- When the price of the promoted variant cannot be read, a product with a price range shows no promotion until a fill
-  reads it. Before, it kept the old special prices.
+- When the price of the only promoted variant cannot be read but the price of another variant can, a product that already
+  had a price range shows no promotion until a fill reads the price of the promoted variant. Before, it kept the old
+  special prices.
 - `promo_badge` of a configurable product with a price range no longer depends on the order of its variants: it compares
   the cheapest special price with the cheapest regular price, like v2 `percent_off`, and is `null` when there is no
   discount between them. Before, a cheaper variant without a promotion that came after the promoted one left a badge that
@@ -29,7 +33,9 @@
 ### Upgrade
 
 - Run `fill-read-model --prices`: existing rows keep the wrong v2 prices, the wrong `has_special_price` and `promo_badge`
-  and the ended promotions until their prices are filled again. No migration and no new setting.
+  and the ended promotions until their prices are filled again. A fill builds the row of a configurable product only
+  from the variants whose price it reads for the same channel, country and currency, and leaves the row as it is when
+  there are none. No migration and no new setting.
 
 ## [5.2.1] - 2026-12-12
 
