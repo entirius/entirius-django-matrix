@@ -49,7 +49,7 @@ def list_products(
         range=build_range_filters(ranges) if ranges else None,
     )
 
-    results, _, _, _, warnings = ProductRepository().find_by_api_query(
+    results, _, _, _, warnings = ProductRepository(public_prices_only=True).find_by_api_query(
         params=params,
         channel=channel,
         language=language,
@@ -98,7 +98,7 @@ def count_products(
     )
 
     # Use only_generate_sql to get WHERE clause, then count via subquery — no row materialization
-    repo = ProductRepository()
+    repo = ProductRepository(public_prices_only=True)
     _, _, _, (sql, sql_params), warnings = repo.find_by_api_query(
         params=params,
         channel=channel,

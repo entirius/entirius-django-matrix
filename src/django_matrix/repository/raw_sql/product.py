@@ -50,6 +50,11 @@ class Product(DbConnect):
     attribute_table_name = "attribute"
     sep = ","
 
+    def __init__(self, public_prices_only: bool = False):
+        """``public_prices_only``: a price flagged ``is_only_for_verified_user`` does not take part in price sorting nor
+        in the minimal SQL of the options. The public v2 API sets it; v1 decides per caller and does not."""
+        self.public_prices_only = public_prices_only
+
     @staticmethod
     def get_all_system_sort():
         return [Sorting.SKU, Sorting.NAME, Sorting.CREATED, Sorting.PRICE, Sorting.ON_STOCK, Sorting.RELEVANCE]
@@ -57,6 +62,17 @@ class Product(DbConnect):
     def _order_by(self, orders: list[str]) -> str:
         direction = "DESC" if orders and _DESCENDING.search(orders[0]) else "ASC"
         return f"ORDER BY {self.sep.join([*orders, f'{TIE_BREAKER} {direction} '])}"
+
+    def _price_order(self, direction: str) -> str:
+        """One ORDER BY item. With ``public_prices_only`` the products with a hidden price come last in both directions,
+        in an order that says nothing about the price."""
+        price = "COALESCE(pp.final_price, pp.range_from)"
+        if not self.public_prices_only:
+            return f"{price} {direction} "
+        return (
+            f"COALESCE(pp.is_only_for_verified_user, FALSE), "
+            f"CASE WHEN NOT pp.is_only_for_verified_user THEN {price} END {direction} "
+        )
 
     def _warn(self, code: str, param: str, message: str) -> None:
         """Record a non-blocking, user-facing warning for an ignored q_/r_/s_ param."""
@@ -80,7 +96,7 @@ class Product(DbConnect):
             case Sorting.CREATED:
                 orders.append(f"pr.created_at {direction} ")
             case Sorting.PRICE:
-                orders.append(f"COALESCE(pp.final_price, pp.range_from) {direction} ")
+                orders.append(self._price_order(direction))
             case Sorting.ON_STOCK:
                 orders.append(f"pr.on_stock {direction} ")
             case Sorting.RELEVANCE:
@@ -599,8 +615,11 @@ class Product(DbConnect):
                     f"LEFT JOIN {self.app_name}_{self.t9n_table_name} AS pt "
                     f"ON pr.id = pt.product_representation_id AND pt.language_id = {language.pk} "
                 )
+            final_price = "pp.final_price"
+            if self.public_prices_only:
+                final_price = "CASE WHEN NOT pp.is_only_for_verified_user THEN pp.final_price END AS final_price"
             minimal_sql = (
-                f"SELECT pr.sku, pp.final_price "
+                f"SELECT pr.sku, {final_price} "
                 f"FROM {self.app_name}_{self.product_table_name} AS pr "
                 f"{sku_subquery_join}"
                 f"{t9n_join}"

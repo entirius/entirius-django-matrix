@@ -119,7 +119,8 @@ class ProductsView(ChannelMixin, APIView):
     @extend_schema(
         summary="List products",
         description=(
-            "Paginated product listing with public prices. Use `?url_key=` for a single product.\n\n"
+            "Paginated product listing with public prices. `price` is `null` when there is none or when only verified "
+            "customers may see it (they read it from `prices/`). Use `?url_key=` for a single product.\n\n"
             "Filter with the `q_` (value) and `r_` (range) prefixes plus `category`, `on_stock`, and "
             "`product_type` — see the parameters below. Counts for the filter sidebar come from the "
             "`options/` endpoint, which accepts the same filters.\n\n"
