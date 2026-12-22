@@ -93,6 +93,9 @@ table have no position and sort last).
   through `_public_price` (`services/product_serializer.py`) or `Product(public_prices_only=True)`
   (`repository/raw_sql/product.py`: price sorting, options range); `build_price` checks nothing. v1 decides per caller
   (`dto/view/product.py` `show_price`) and still sorts by the flagged price.
+- `ProductPrice.is_only_for_verified_user` comes from the sale channel of the price list, or from each `CurrentPrice` row
+  when pricemanager reads from the current prices; never from one row for all. A configurable parent is flagged when any
+  variant its price is built from is (`workers/fill_read_model_prices.py`).
 - Most optional sibling imports catch `(ImportError, RuntimeError)` (`RuntimeError`: installed but not in
   `INSTALLED_APPS`); the omnibus import of `repository/orm/prices.py`, `dto/view/price.py` and
   `signals/receivers.py` still catch `ImportError` only.

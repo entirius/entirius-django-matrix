@@ -59,7 +59,7 @@ def aggregate_ranged_bundle_for_read_model(
     except KeyError:
         return None
 
-    snapshot, _verified_only = get_aggregated_bundle_price(
+    snapshot, is_only_for_verified_user = get_aggregated_bundle_price(
         channel_idx=channel_idx,
         country_code=country_code,
         currency_code=currency_code,
@@ -68,7 +68,8 @@ def aggregate_ranged_bundle_for_read_model(
     )
     if snapshot is None:
         return None
-    return _snapshot_to_product_price_fields(snapshot)
+    fields = _snapshot_to_product_price_fields(snapshot)
+    return fields | {"is_only_for_verified_user": bool(is_only_for_verified_user)}
 
 
 def _snapshot_to_product_price_fields(snapshot: dict) -> dict:

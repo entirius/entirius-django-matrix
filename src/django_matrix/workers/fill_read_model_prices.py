@@ -253,12 +253,12 @@ def fill_read_model_prices(channel: Channel, product_id: str = None):
             currency = currency_obj.iso3.upper()
             process_logger.add_log_param("currency", currency)
 
-            if read_from_current():
+            from_current = read_from_current()
+            if from_current:
                 prices = get_current_prices(channel.idx, currency, country, skus=skus)
                 if not prices.exists():
                     process_logger.warning(f"No CurrentPrices for channel {channel.idx}")
                     continue
-                is_only_for_verified_user = prices.first().is_only_for_verified_user
             else:
                 latest_pricelist = get_latest_pricelist(channel.idx, currency, country, None)
                 if not latest_pricelist:
@@ -296,6 +296,10 @@ def fill_read_model_prices(channel: Channel, product_id: str = None):
                         special_to_date,
                         promo_badge,
                     ) = prices_repository.price_data(price_obj)
+                    # One price list has one flag; current prices of one market come from several writers, each row
+                    # has its own.
+                    if from_current:
+                        is_only_for_verified_user = price_obj.is_only_for_verified_user
 
                     process_logger.add_log_param("product_sku", sku)
 
@@ -428,6 +432,11 @@ def fill_read_model_prices(channel: Channel, product_id: str = None):
                                 else:
                                     # Wymuś aktualizację zakresu cen dla rodzica, i nie odnoś się do starej danych parenta przy pierwszej iteracji dla danego rodzica
                                     first_iteration_for_parent = parent.pk not in processed_parents_pk
+                                    # The price below says something about every variant: one variant only for
+                                    # verified customers hides the price of the parent.
+                                    pp.is_only_for_verified_user = is_only_for_verified_user or (
+                                        not first_iteration_for_parent and pp.is_only_for_verified_user
+                                    )
                                     if first_iteration_for_parent:
                                         pp.special_price_range_from = None
                                         pp.special_price_range_to = None
@@ -568,7 +577,6 @@ def fill_read_model_prices(channel: Channel, product_id: str = None):
                                         pp.special_to_date = special_to_date
                                     pp.tax_amount = tax_amount
                                     pp.tax_rule = tax_rule
-                                    pp.is_only_for_verified_user = is_only_for_verified_user
                                     # v2 dual-write: set range net fields from v1 opposite fields
                                     _set_v2_range_fields(pp)
                                     if not pp.is_range:
@@ -755,6 +763,7 @@ def _upsert_ranged_bundle_product_price(
         "tax_rule": aggregated["tax_rule"],
         "price_tax_config_opposite": aggregated["price_tax_config_opposite"],
         "special_price_tax_config_opposite": aggregated["special_price_tax_config_opposite"],
+        "is_only_for_verified_user": aggregated["is_only_for_verified_user"],
         "min_price_offer": min_price_offer,
         "max_price_offer": max_price_offer,
         "is_price_offer": is_price_offer,
