@@ -7,9 +7,20 @@
 - The public v2 endpoints no longer show a price flagged `is_only_for_verified_user`. `products/` and `search/` return
   `price: null` for it, `omnibus/` leaves the SKU out, and the `price` range of `options/` is counted without it.
   Before, anyone could read it. The rule is the same for every caller, a verified customer too, because these answers
-  are cached and shared. v1 does not change.
+  are cached and shared.
 - v2 price sorting (`s_price`, a channel sorted by price) no longer tells the place of a flagged price: such products
   come last in both directions, in an order that does not depend on the price. Other products keep their order.
+- A price fill from the current prices of pricemanager (`read_from_current`) takes `is_only_for_verified_user` from each
+  price. Before, the first price it read decided for all prices of the channel, country and currency, and in a fill of
+  one product for that product and its sibling variants, so a price only for verified customers could be stored as public
+  (or a public one as hidden). Simple products filled from a price list do not change.
+- A configurable product is flagged when any variant its price or price range is built from is flagged. Before, the
+  same first price decided.
+- A ranged bundle takes the flag of the price list it is summed from on every fill. Before, an existing row kept the flag
+  it had.
+- **v1 answers change too**: a price that was public by mistake disappears from v1 `products/`, `prices/`, search and
+  the price filter for everyone but verified customers, and from v2 for everyone. A public price that was hidden by
+  mistake appears.
 
 ### Added
 
@@ -24,6 +35,11 @@
 
 ### Upgrade
 
+- With `read_from_current` on and prices only for verified customers, in this order: upgrade django-pricemanager to the
+  version after 4.3.2 and repair the flags lost in price edits (its changelog has the commands), upgrade this module,
+  run `fill-read-model --prices`, run `clear-cache-matrix` when `USE_CACHED_VIEWS` is on, and purge the CDN and the
+  storefront cache of the v1 and v2 responses. Rows keep the old flag until the fill. Without the repair a price edited
+  before the upgrade is public after it.
 - Purge the CDN and the storefront cache of the v2 responses, and repeat it after a price list becomes only for verified
   customers and the prices are filled: an answer cached before still holds the price until it expires (5 minutes by
   default, `MATRIX_V2_CACHE_TTL`).

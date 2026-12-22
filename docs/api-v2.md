@@ -49,6 +49,9 @@ every public endpoint, also from a verified customer: their answers are cached a
 | `options/` | its price is not counted into the `price` range |
 | `omnibus/` | its SKU is absent |
 
+The price of a configurable product is built from its variants. When one of them has such a price, the price of the
+configurable product is hidden too; its other variants still show theirs.
+
 A verified customer reads the price from `prices/?sku=A&sku=B` with their JWT (`Authorization: Bearer`), in the shape of
 the `price` of `products/`:
 
