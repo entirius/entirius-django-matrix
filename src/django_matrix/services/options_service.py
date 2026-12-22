@@ -34,7 +34,7 @@ def get_options(
     )
 
     # Get SQL for filtered products (options counts are context-sensitive)
-    _, _, _, (products_sql, products_sql_params), *_ = ProductRepository().find_by_api_query(
+    _, _, _, (products_sql, products_sql_params), *_ = ProductRepository(public_prices_only=True).find_by_api_query(
         params=params,
         channel=channel,
         language=language,

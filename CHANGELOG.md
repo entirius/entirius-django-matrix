@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- The public v2 endpoints no longer show a price flagged `is_only_for_verified_user`. `products/` and `search/` return
+  `price: null` for it, `omnibus/` leaves the SKU out, and the `price` range of `options/` is counted without it.
+  Before, anyone could read it. The rule is the same for every caller, a verified customer too, because these answers
+  are cached and shared. v1 does not change.
+- v2 price sorting (`s_price`, a channel sorted by price) no longer tells the place of a flagged price: such products
+  come last in both directions, in an order that does not depend on the price. Other products keep their order.
+
+### Added
+
+- v2 `prices/` returns the flagged prices of the requested SKUs to a verified customer, in the shape of the `price` of
+  `products/`. A SKU with a public price stays absent, and a user who is not a verified customer gets `{}`. Before, the
+  answer was always `{}`.
+
+### Changed
+
+- v2 `prices/` answers more than 100 different SKUs with a 400, and sends `Cache-Control: private, no-store` also
+  without a `sku`.
+
+### Upgrade
+
+- Purge the CDN and the storefront cache of the v2 responses, and repeat it after a price list becomes only for verified
+  customers and the prices are filled: an answer cached before still holds the price until it expires (5 minutes by
+  default, `MATRIX_V2_CACHE_TTL`).
+- A storefront that sells at such prices has to accept `price: null` and read `prices/` for a logged-in customer.
+
 ## [5.2.2] - 2026-12-18
 
 ### Fixed

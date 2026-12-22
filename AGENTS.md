@@ -42,7 +42,8 @@ Denormalized read model of the product catalog for storefront reads.
   channel feature through-models (visibility/filterable/sortable/searchable/full-data, FK
   `django_pim.Feature`).
 - **API** (v1 in `views/` + `urls.py`, v2 in `api/v2/`): DRF views + drf-spectacular schema; product listing,
-  options, categories, search, stock, prices. v2 prices require JWT (per-customer pricing).
+  options, categories, search, stock, prices. v2 `prices/` requires JWT: it answers a verified customer with the
+  prices the public endpoints hide.
 - **Repository** (`repository/`): ORM and raw-SQL query builders (full-text, trigram, faceting).
 - **Workers** (`workers/`): fill the read model from PIM, pricing and stock; celery tasks.
 - **Signals** (`signals/`): real-time stock update from a `django_checkout` signal (guarded).
@@ -87,8 +88,11 @@ table have no position and sort last).
 - The public v2 views (products, count, options, search, categories, stock, omnibus) declare
   `authentication_classes = []` and `AllowAny`: credentials are ignored there, whatever the service's DRF defaults.
   A new public view declares the same; `prices/` is the one JWT view.
-- Open: v2 does not apply `is_only_for_verified_user` (v1 does, `dto/view/product.py` `show_price`). It lands with
-  per-customer `prices/`; grep `TODO(verified-price)`. `tests/test_v2_verified_price.py` is a strict xfail until then.
+- Public v2 answers are shared-cached, so they never vary by caller: a price flagged `is_only_for_verified_user` is
+  hidden from everyone there, and a verified customer reads it from `prices/`. New v2 code that reads a price goes
+  through `_public_price` (`services/product_serializer.py`) or `Product(public_prices_only=True)`
+  (`repository/raw_sql/product.py`: price sorting, options range); `build_price` checks nothing. v1 decides per caller
+  (`dto/view/product.py` `show_price`) and still sorts by the flagged price.
 - Most optional sibling imports catch `(ImportError, RuntimeError)` (`RuntimeError`: installed but not in
   `INSTALLED_APPS`); the omnibus import of `repository/orm/prices.py`, `dto/view/price.py` and
   `signals/receivers.py` still catch `ImportError` only.

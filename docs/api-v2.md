@@ -36,6 +36,30 @@ names the offending `param` and a stable `code`. Empty `warnings` = everything a
 one product reader serves both endpoints. Before the next major release it returned the listing's raw rows (flat
 `price`, `gross`, `final_gross`, `special_gross`; `main_image` and `badges` as strings; no currency).
 
+## Prices for verified customers only
+
+A price from a price list that only verified customers may see (`ProductPrice.is_only_for_verified_user`) is hidden in
+every public endpoint, also from a verified customer: their answers are cached and shared between callers.
+
+| Endpoint | A product with such a price |
+|----------|-----------------------------|
+| `products/`, `search/` | listed, `price` is `null` |
+| `s_price` and a channel sorted by price | comes last in both directions, in an order that does not depend on the price |
+| `r_price` in `products/`, `products/count/`, `search/`, `options/` | does not match |
+| `options/` | its price is not counted into the `price` range |
+| `omnibus/` | its SKU is absent |
+
+A verified customer reads the price from `prices/?sku=A&sku=B` with their JWT (`Authorization: Bearer`), in the shape of
+the `price` of `products/`:
+
+```json
+{ "CANDLE-180": { "currency": "EUR", "is_range": false, "gross": "100.00", "final_gross": "80.00" } }
+```
+
+(shortened; all the fields of `price` are there). A SKU is absent when its price is public, when it has no price, and
+for a caller who is not a verified customer. Take the `price` of `products/` then; when that is `null` too, show no
+price. One request takes at most 100 different SKUs, more give a 400. The answer is `Cache-Control: private, no-store`.
+
 ## SEO fields
 
 The explorer lists the product fields under `search/`; the rows of `categories/` and `products/` have no response

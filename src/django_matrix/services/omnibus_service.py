@@ -8,13 +8,18 @@ from django_matrix.models import ProductPrice
 
 
 def get_omnibus_prices(skus: list[str], channel, currency, country) -> dict[str, dict]:
-    """Returns {sku: {currency, omnibus_gross, omnibus_net, status}}. Empty dict if no data."""
+    """Returns {sku: {currency, omnibus_gross, omnibus_net, status}}. Empty dict if no data.
+
+    The endpoint is public: a price flagged ``is_only_for_verified_user`` is left out, its SKU is absent."""
     currency_code = (
         currency.iso3 if currency else (channel.default_currency.iso3 if channel.default_currency else "EUR")
     )
 
     qs = ProductPrice.objects.filter(
-        product_representation__sku__in=skus, product_representation__channel=channel, omnibus_price__isnull=False
+        product_representation__sku__in=skus,
+        product_representation__channel=channel,
+        omnibus_price__isnull=False,
+        is_only_for_verified_user=False,
     ).select_related("product_representation")
 
     if currency:

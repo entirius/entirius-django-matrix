@@ -153,7 +153,7 @@ def _serialize_product(
         "parent_url_key": raw.get("parent_url_key"),
         "review_rating": str(raw["average_rating"]) if raw.get("average_rating") else None,
         "review_count": raw.get("number_of_reviews"),
-        "price": _build_price(raw, currency_code),
+        "price": _public_price(raw, currency_code),
         "categories": [
             cat | cat_labels.get(cat.get("idx"), {}) for cat in _parse_json(raw.get("categories_data")) or []
         ],
@@ -220,12 +220,16 @@ def _serialize_product(
     return product
 
 
-def _build_price(raw: dict, currency_code: str) -> dict | None:
-    """Build v2 price object from raw SQL row."""
-    # TODO(verified-price): `is_only_for_verified_user` is not applied in v2 yet; v1 applies it through
-    # `dto.view.product.show_price`. Do it together with per-customer `prices/` (`api/v2/views/price_views.py`):
-    # `price` is None here for a flagged row, the verified customer reads the price from `prices/`.
-    # `tests/test_v2_verified_price.py` is a strict xfail until then.
+def _public_price(raw: dict, currency_code: str) -> dict | None:
+    """The price anyone may read: None for a row flagged ``is_only_for_verified_user``, whoever asks. The public views
+    share one cached answer between callers; a verified customer reads the price from ``prices/``."""
+    if raw.get("is_only_for_verified_user", True):
+        return None
+    return build_price(raw, currency_code)
+
+
+def build_price(raw: dict, currency_code: str) -> dict | None:
+    """Build v2 price object from a ProductPrice row (raw SQL or ``.values()``). Does not check who may read it."""
     if raw.get("final_price") is None and raw.get("range_from") is None and raw.get("final_gross") is None:
         return None
 
